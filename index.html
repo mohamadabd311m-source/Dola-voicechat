@@ -142,12 +142,24 @@
           "User_" + userId
         );
         const zp = ZegoUIKitPrebuilt.create(kitToken);
-        zp.joinRoom({
+                zp.joinRoom({
           container: box,
-          scenario: { mode: ZegoUIKitPrebuilt.LiveAudioRoom },
+          scenario: {
+            mode: ZegoUIKitPrebuilt.LiveAudioRoom,
+            config: {
+              role: ZegoUIKitPrebuilt.Host,
+              turnOnCameraWhenJoining: false,
+              showMyCameraToggleButton: false,
+              showAudioVideoSettingsButton: false,
+              showScreenSharingButton: false
+            }
+          },
           showPreJoinView: false,
-          turnOnMicrophoneWhenJoining: false
+          turnOnCameraWhenJoining: false,
+          turnOnMicrophoneWhenJoining: false,
+          showMyCameraToggleButton: false
         });
+
       };
       s.onerror = () => {
         document.getElementById("zego-container").innerText = "تعذر تحميل الصوت، تحقق من الشبكة.";
