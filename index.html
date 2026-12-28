@@ -13,10 +13,32 @@
       box-shadow: 0 0 15px #ff0055; animation: pulse 1s infinite;
     }
     @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.03); } 100% { transform: scale(1); } }
+    
     .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 12px 15px; background: #1e1e30; border-bottom: 1px solid #2e2e48; }
     .wallet-box { background: #2a2a40; padding: 6px 12px; border-radius: 20px; font-size: 14px; color: #ffd700; font-weight: bold; }
     .btn-charge { background: #28a745; color: #fff; border: none; padding: 6px 12px; border-radius: 15px; font-size: 13px; cursor: pointer; }
-    #zego-container { width: 100%; height: 62vh; background: #0d0d16; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 14px; }
+
+    /* شبكة الـ 8 مايكات (كراسي الصوت) */
+    .room-area { padding: 15px; height: 55vh; display: flex; flex-direction: column; justify-content: space-between; background: radial-gradient(circle at top, #1f1f3a, #12121e); }
+    .room-header { text-align: center; font-size: 14px; color: #aaa; margin-bottom: 10px; }
+    .mics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px 10px; margin: auto 0; }
+    .mic-seat { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+    .mic-circle {
+      width: 62px; height: 62px; border-radius: 50%; background: #25253d;
+      border: 2px dashed #4a4a70; display: flex; align-items: center; justify-content: center;
+      font-size: 22px; transition: 0.2s; position: relative;
+    }
+    .mic-circle.occupied { border: 2px solid #00e676; background: #1b3b2b; box-shadow: 0 0 12px rgba(0, 230, 118, 0.4); }
+    .mic-circle.muted { border-color: #ff5252; box-shadow: none; }
+    .mic-label { font-size: 11px; color: #bbb; margin-top: 6px; max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* أزرار التحكم بالمايك */
+    .mic-controls { display: flex; justify-content: center; gap: 12px; margin-top: 10px; }
+    .ctrl-btn { background: #2a2a40; color: #fff; border: 1px solid #444; padding: 8px 16px; border-radius: 20px; font-size: 13px; cursor: pointer; }
+    .ctrl-btn.active { background: #00c853; border-color: #00c853; color: #000; font-weight: bold; }
+    .ctrl-btn.leave { background: #d32f2f; border-color: #d32f2f; }
+
+    /* صندوق الهدايا */
     .gifts-panel { padding: 10px; background: #1e1e30; border-top: 1px solid #2e2e48; }
     .gifts-title { font-size: 13px; color: #aaa; margin-bottom: 8px; }
     .gifts-grid { display: flex; justify-content: space-around; gap: 8px; }
@@ -28,10 +50,11 @@
     .gift-icon { font-size: 24px; display: block; }
     .gift-name { font-size: 12px; margin: 4px 0; }
     .gift-price { font-size: 11px; color: #ffd700; font-weight: bold; }
+
     #win-toast {
-      display: none; position: fixed; bottom: 130px; left: 50%; transform: translateX(-50%);
-      background: rgba(0, 0, 0, 0.85); border: 2px solid #ffd700; color: #ffd700;
-      padding: 10px 20px; border-radius: 20px; font-weight: bold; z-index: 9998; text-align: center;
+      display: none; position: fixed; bottom: 135px; left: 50%; transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.9); border: 2px solid #ffd700; color: #ffd700;
+      padding: 10px 20px; border-radius: 20px; font-weight: bold; z-index: 9998; text-align: center; width: 80%;
     }
   </style>
 </head>
@@ -45,7 +68,17 @@
     <button class="btn-charge" onclick="manualCharge()">+ شحن</button>
   </div>
 
-  <div id="zego-container">جاري فتح المايكات...</div>
+  <!-- منطقة الغرفة الصوتية ذات الـ 8 مايكات -->
+  <div class="room-area">
+    <div class="room-header">🎙️ غرفة Dola الصوتية (اضغط على مايك فاضي للصعود)</div>
+    <div class="mics-grid" id="mics-grid"></div>
+    <div class="mic-controls" id="mic-controls" style="display:none;">
+      <button class="ctrl-btn active" id="btn-mute" onclick="toggleMute()">🎤 المايك مفتوح</button>
+      <button class="ctrl-btn leave" onclick="leaveMic()">⬇️ نزول</button>
+    </div>
+  </div>
+
+  <div id="remote-audios"></div>
   <div id="win-toast"></div>
 
   <div class="gifts-panel">
@@ -79,6 +112,11 @@
     let userId = localStorage.getItem("dola_uid");
     let currentCoins = 0;
     let lastBannerTime = 0;
+    let mySeat = null;
+    let isMuted = false;
+    let seatsData = {};
+    let zg = null;
+    let localStream = null;
 
     async function fbGet(path) {
       const res = await fetch(DB_BASE + "/" + path + ".json");
@@ -92,21 +130,144 @@
       });
     }
 
-    async function initUserAndDB() {
+    function renderSeats() {
+      const grid = document.getElementById("mics-grid");
+      grid.innerHTML = "";
+      for (let i = 1; i <= 8; i++) {
+        const occupant = seatsData["seat_" + i];
+        const seatDiv = document.createElement("div");
+        seatDiv.className = "mic-seat";
+        seatDiv.onclick = () => clickSeat(i);
+
+        const circle = document.createElement("div");
+        circle.className = "mic-circle" + (occupant ? " occupied" : "") + (occupant && occupant.muted ? " muted" : "");
+        circle.innerText = occupant ? (occupant.muted ? "🔇" : "🎙️") : "➕";
+
+        const label = document.createElement("div");
+        label.className = "mic-label";
+        label.innerText = occupant ? ("ID:" + occupant.uid) : ("مايك " + i);
+
+        seatDiv.appendChild(circle);
+        seatDiv.appendChild(label);
+        grid.appendChild(seatDiv);
+      }
+    }
+
+    async function clickSeat(seatNum) {
+      const occupant = seatsData["seat_" + seatNum];
+      if (occupant && occupant.uid !== userId) {
+        showToast("⚠️ هذا المايك مشغول حالياً!");
+        return;
+      }
+      if (mySeat === seatNum) return;
+
+      if (mySeat) {
+        await fbSet("rooms/DolaRoom1/seats/seat_" + mySeat, null);
+      }
+
+      mySeat = seatNum;
+      isMuted = false;
+      seatsData["seat_" + seatNum] = { uid: userId, muted: false };
+      renderSeats();
+      document.getElementById("mic-controls").style.display = "flex";
+      await fbSet("rooms/DolaRoom1/seats/seat_" + seatNum, { uid: userId, muted: false });
+      startPublishingAudio();
+    }
+
+    async function leaveMic() {
+      if (!mySeat) return;
+      const oldSeat = mySeat;
+      mySeat = null;
+      delete seatsData["seat_" + oldSeat];
+      renderSeats();
+      document.getElementById("mic-controls").style.display = "none";
+      await fbSet("rooms/DolaRoom1/seats/seat_" + oldSeat, null);
+      stopPublishingAudio();
+    }
+
+    async function toggleMute() {
+      if (!mySeat) return;
+      isMuted = !isMuted;
+      const btn = document.getElementById("btn-mute");
+      btn.innerText = isMuted ? "🔇 المايك مكتوم" : "🎤 المايك مفتوح";
+      btn.className = isMuted ? "ctrl-btn" : "ctrl-btn active";
+      seatsData["seat_" + mySeat].muted = isMuted;
+      renderSeats();
+      await fbSet("rooms/DolaRoom1/seats/seat_" + mySeat, { uid: userId, muted: isMuted });
+      if (zg && localStream) {
+        zg.mutePublishStreamAudio(localStream, isMuted);
+      }
+    }
+
+    async function startPublishingAudio() {
+      if (!zg) return;
+      try {
+        localStream = await zg.createStream({ camera: { video: false, audio: true } });
+        zg.startPublishingStream("stream_" + userId, localStream);
+      } catch (e) {
+        showToast("⚠️ يرجى السماح بصلاحية المايكروفون في المتصفح للتحدث.");
+      }
+    }
+
+    function stopPublishingAudio() {
+      if (zg && localStream) {
+        zg.stopPublishingStream("stream_" + userId);
+        zg.destroyStream(localStream);
+        localStream = null;
+      }
+    }
+
+    async function initZegoAudioOnly() {
+      const s = document.createElement("script");
+      s.src = "https" + "://cdn.jsdelivr." + "net/npm/zego-express-engine-webrtc@3.6.0/index.js";
+      s.onload = async () => {
+        const ZegoExpressEngine = window.ZegoExpressEngine;
+        zg = new ZegoExpressEngine(150699948, "wss" + "://webliveroom150699948-api.coolzcloud." + "com/ws");
+        
+        zg.on("roomStreamUpdate", async (roomID, updateType, streamList) => {
+          if (updateType === "ADD") {
+            for (const stream of streamList) {
+              const remoteStream = await zg.startPlayingStream(stream.streamID);
+              const audio = document.createElement("audio");
+              audio.id = "audio_" + stream.streamID;
+              audio.autoplay = true;
+              audio.srcObject = remoteStream;
+              document.getElementById("remote-audios").appendChild(audio);
+            }
+          } else if (updateType === "DELETE") {
+            for (const stream of streamList) {
+              zg.stopPlayingStream(stream.streamID);
+              const el = document.getElementById("audio_" + stream.streamID);
+              if (el) el.remove();
+            }
+          }
+        });
+
+        // جلب التوكن التجريبي والدخول للصوت فقط
+        const uikitScript = document.createElement("script");
+        uikitScript.src = "https" + "://cdn.jsdelivr." + "net/npm/@zegocloud/zego-uikit-prebuilt/zego-uikit-prebuilt.js";
+        uikitScript.onload = async () => {
+          const token = ZegoUIKitPrebuilt.generateKitTokenForTest(
+            150699948, "023744655301db196f8456a72af1e9d2", "DolaRoom1", userId, "User_" + userId
+          );
+          await zg.loginRoom("DolaRoom1", token, { userID: userId, userName: "User_" + userId });
+        };
+        document.head.appendChild(uikitScript);
+      };
+      document.head.appendChild(s);
+    }
+
+    async function initApp() {
       if (!userId) {
         userId = Math.floor(100000 + Math.random() * 900000).toString();
         localStorage.setItem("dola_uid", userId);
         await fbSet("users/" + userId, { coins: 100 });
       }
       document.getElementById("user-id").innerText = userId;
+      renderSeats();
 
       const userData = await fbGet("users/" + userId);
-      if (userData && typeof userData.coins === "number") {
-        currentCoins = userData.coins;
-      } else {
-        currentCoins = 100;
-        await fbSet("users/" + userId, { coins: 100 });
-      }
+      currentCoins = (userData && typeof userData.coins === "number") ? userData.coins : 100;
       document.getElementById("user-coins").innerText = currentCoins;
 
       setInterval(async () => {
@@ -116,6 +277,10 @@
             currentCoins = c;
             document.getElementById("user-coins").innerText = currentCoins;
           }
+          const sData = await fbGet("rooms/DolaRoom1/seats");
+          seatsData = sData || {};
+          renderSeats();
+
           const b = await fbGet("global_banner");
           if (b && b.time && b.time !== lastBannerTime && (Date.now() - b.time < 10000)) {
             lastBannerTime = b.time;
@@ -126,45 +291,8 @@
           }
         } catch (e) {}
       }, 2000);
-    }
 
-    function initVoice() {
-      const s = document.createElement("script");
-      s.src = "https" + "://cdn.jsdelivr." + "net/npm/@zegocloud/zego-uikit-prebuilt/zego-uikit-prebuilt.js";
-      s.onload = () => {
-        const box = document.getElementById("zego-container");
-        box.innerText = "";
-        const kitToken = ZegoUIKitPrebuilt.generateKitTokenForTest(
-          150699948,
-          "023744655301db196f8456a72af1e9d2",
-          "DolaRoom1",
-          userId,
-          "User_" + userId
-        );
-        const zp = ZegoUIKitPrebuilt.create(kitToken);
-                zp.joinRoom({
-          container: box,
-          scenario: {
-            mode: ZegoUIKitPrebuilt.LiveAudioRoom,
-            config: {
-              role: ZegoUIKitPrebuilt.Host,
-              turnOnCameraWhenJoining: false,
-              showMyCameraToggleButton: false,
-              showAudioVideoSettingsButton: false,
-              showScreenSharingButton: false
-            }
-          },
-          showPreJoinView: false,
-          turnOnCameraWhenJoining: false,
-          turnOnMicrophoneWhenJoining: false,
-          showMyCameraToggleButton: false
-        });
-
-      };
-      s.onerror = () => {
-        document.getElementById("zego-container").innerText = "تعذر تحميل الصوت، تحقق من الشبكة.";
-      };
-      document.head.appendChild(s);
+      initZegoAudioOnly();
     }
 
     async function sendGift(giftName, price) {
@@ -215,7 +343,13 @@
       window.open("https" + "://wa." + "me/963945453305?text=" + text, "_blank");
     }
 
-    initUserAndDB().then(() => initVoice());
+    window.addEventListener("beforeunload", () => {
+      if (mySeat) {
+        navigator.sendBeacon(DB_BASE + "/rooms/DolaRoom1/seats/seat_" + mySeat + ".json", "null");
+      }
+    });
+
+    initApp();
   </script>
 </body>
 </html>
