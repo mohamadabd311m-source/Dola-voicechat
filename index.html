@@ -45,7 +45,7 @@
     <button class="btn-charge" onclick="manualCharge()">+ شحن</button>
   </div>
 
-  <div id="zego-container">جاري تشغيل الغرفة...</div>
+  <div id="zego-container">جاري فتح المايكات...</div>
   <div id="win-toast"></div>
 
   <div class="gifts-panel">
@@ -75,71 +75,65 @@
   </div>
 
   <script>
-    function buildUrl(host, path) {
-      return "https" + "://" + host + (path ? "/" + path : "");
+    const DB_BASE = "https" + "://dola-voicechat-417f3-default-rtdb.firebaseio." + "com";
+    let userId = localStorage.getItem("dola_uid");
+    let currentCoins = 0;
+    let lastBannerTime = 0;
+
+    async function fbGet(path) {
+      const res = await fetch(DB_BASE + "/" + path + ".json");
+      return await res.json();
     }
 
-    function loadScript(url) {
-      return new Promise((resolve, reject) => {
-        const s = document.createElement("script");
-        s.src = url;
-        s.onload = resolve;
-        s.onerror = () => reject(new Error("فشل تحميل: " + url));
-        document.head.appendChild(s);
+    async function fbSet(path, data) {
+      await fetch(DB_BASE + "/" + path + ".json", {
+        method: "PUT",
+        body: JSON.stringify(data)
       });
     }
 
-    async function init() {
-      const box = document.getElementById("zego-container");
-      try {
-        const proj = "dola-voicechat-417f3";
-        const fbHost = "www.gstatic." + "com";
-        const zegoHost = "unpkg." + "com";
+    async function initUserAndDB() {
+      if (!userId) {
+        userId = Math.floor(100000 + Math.random() * 900000).toString();
+        localStorage.setItem("dola_uid", userId);
+        await fbSet("users/" + userId, { coins: 100 });
+      }
+      document.getElementById("user-id").innerText = userId;
 
-        await loadScript(buildUrl(fbHost, "firebasejs/9.23.0/firebase-app-compat.js"));
-        await loadScript(buildUrl(fbHost, "firebasejs/9.23.0/firebase-database-compat.js"));
+      const userData = await fbGet("users/" + userId);
+      if (userData && typeof userData.coins === "number") {
+        currentCoins = userData.coins;
+      } else {
+        currentCoins = 100;
+        await fbSet("users/" + userId, { coins: 100 });
+      }
+      document.getElementById("user-coins").innerText = currentCoins;
 
-        const firebaseConfig = {
-          apiKey: "AIzaSyCcuil3dt62F5ENyQJTDic2TtxXGZTekyk",
-          authDomain: proj + ".firebaseapp." + "com",
-          databaseURL: buildUrl(proj + "-default-rtdb.firebaseio." + "com", ""),
-          projectId: proj,
-          storageBucket: proj + ".firebasestorage." + "app",
-          messagingSenderId: "424892658977",
-          appId: "1:424892658977:web:3db631f11edd63fff53a60"
-        };
-
-        firebase.initializeApp(firebaseConfig);
-        window.db = firebase.database();
-
-        let userId = localStorage.getItem("dola_uid");
-        if (!userId) {
-          userId = Math.floor(100000 + Math.random() * 900000).toString();
-          localStorage.setItem("dola_uid", userId);
-          window.db.ref("users/" + userId).set({ coins: 100 });
-        }
-        window.userId = userId;
-        document.getElementById("user-id").innerText = userId;
-
-        window.currentCoins = 0;
-        window.db.ref("users/" + userId + "/coins").on("value", (snap) => {
-          window.currentCoins = snap.val() || 0;
-          document.getElementById("user-coins").innerText = window.currentCoins;
-        });
-
-        window.db.ref("global_banner").on("value", (snap) => {
-          const data = snap.val();
-          if (data && (Date.now() - data.time < 8000)) {
+      setInterval(async () => {
+        try {
+          const c = await fbGet("users/" + userId + "/coins");
+          if (typeof c === "number" && c !== currentCoins) {
+            currentCoins = c;
+            document.getElementById("user-coins").innerText = currentCoins;
+          }
+          const b = await fbGet("global_banner");
+          if (b && b.time && b.time !== lastBannerTime && (Date.now() - b.time < 10000)) {
+            lastBannerTime = b.time;
             const banner = document.getElementById("global-banner");
-            banner.innerText = data.text;
+            banner.innerText = b.text;
             banner.style.display = "block";
             setTimeout(() => { banner.style.display = "none"; }, 7000);
           }
-        });
+        } catch (e) {}
+      }, 2000);
+    }
 
-        await loadScript(buildUrl(zegoHost, "@zegocloud/zego-uikit-prebuilt/zego-uikit-prebuilt.js"));
+    function initVoice() {
+      const s = document.createElement("script");
+      s.src = "https" + "://cdn.jsdelivr." + "net/npm/@zegocloud/zego-uikit-prebuilt/zego-uikit-prebuilt.js";
+      s.onload = () => {
+        const box = document.getElementById("zego-container");
         box.innerText = "";
-
         const kitToken = ZegoUIKitPrebuilt.generateKitTokenForTest(
           150699948,
           "023744655301db196f8456a72af1e9d2",
@@ -154,18 +148,19 @@
           showPreJoinView: false,
           turnOnMicrophoneWhenJoining: false
         });
-      } catch (err) {
-        box.innerText = "تنبيه: " + err.message;
-      }
+      };
+      s.onerror = () => {
+        document.getElementById("zego-container").innerText = "تعذر تحميل الصوت، تحقق من الشبكة.";
+      };
+      document.head.appendChild(s);
     }
 
-    function sendGift(giftName, price) {
-      if (!window.db) return;
-      if (window.currentCoins < price) {
+    async function sendGift(giftName, price) {
+      if (currentCoins < price) {
         alert("رصيدك لا يكفي! اضغط على زر (+ شحن) لشحن رصيدك.");
         return;
       }
-      let newBalance = window.currentCoins - price;
+      let newBalance = currentCoins - price;
       const chance = Math.floor(Math.random() * 1000) + 1;
       let multiplier = 0;
 
@@ -176,15 +171,20 @@
       const winAmount = price * multiplier;
       newBalance += winAmount;
 
-      window.db.ref("users/" + window.userId + "/coins").set(newBalance);
+      currentCoins = newBalance;
+      document.getElementById("user-coins").innerText = currentCoins;
+      await fbSet("users/" + userId + "/coins", newBalance);
 
       if (multiplier > 0) {
         showToast("🎉 كفو! أرسلت " + giftName + " وربحت " + multiplier + "x (" + winAmount + " كوينز)!");
         if (multiplier >= 100) {
-          window.db.ref("global_banner").set({
-            text: "🔥 أسطورة! اللاعب (" + window.userId + ") طش " + giftName + " وشال شريط " + multiplier + "x بـ (" + winAmount + " كوينز)! 🔥",
-            time: Date.now()
-          });
+          const msg = "🔥 أسطورة! اللاعب (" + userId + ") طش " + giftName + " وشال شريط " + multiplier + "x بـ (" + winAmount + " كوينز)! 🔥";
+          lastBannerTime = Date.now();
+          await fbSet("global_banner", { text: msg, time: lastBannerTime });
+          const banner = document.getElementById("global-banner");
+          banner.innerText = msg;
+          banner.style.display = "block";
+          setTimeout(() => { banner.style.display = "none"; }, 7000);
         }
       } else {
         showToast("🎁 تم إرسال " + giftName + " بنجاح!");
@@ -199,11 +199,11 @@
     }
 
     function manualCharge() {
-      const text = encodeURIComponent("مرحباً، أرغب بشحن كوينز في تطبيق Dola VoiceChat.\nرقم حسابي (ID): " + window.userId);
-      window.open(buildUrl("wa." + "me", "963945453305?text=" + text), "_blank");
+      const text = encodeURIComponent("مرحباً، أرغب بشحن كوينز في تطبيق Dola VoiceChat.\nرقم حسابي (ID): " + userId);
+      window.open("https" + "://wa." + "me/963945453305?text=" + text, "_blank");
     }
 
-    init();
+    initUserAndDB().then(() => initVoice());
   </script>
 </body>
 </html>
