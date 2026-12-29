@@ -75,7 +75,7 @@
       box-shadow: 0 0 8px rgba(255, 215, 0, 0.45);
     }
 
-    /* Floating Combo Button */
+    /* Floating Combo Button above Gift Drawer */
     #dola-combo-btn {
       position: fixed;
       bottom: 85px;
@@ -93,7 +93,7 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      z-index: 9998;
+      z-index: 2147483645 !important;
       cursor: pointer;
       user-select: none;
       animation: comboPulse 0.8s infinite alternate;
@@ -113,13 +113,13 @@
       pointer-events: none;
     }
 
-    /* Flying Gift Emoji */
+    /* Flying Gift Emoji above everything */
     .flying-gift-item {
       position: fixed;
-      font-size: 36px;
-      z-index: 9999;
+      font-size: 38px;
+      z-index: 2147483646 !important;
       pointer-events: none;
-      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.6));
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.7));
       transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.85s ease-in;
     }
 
@@ -136,7 +136,7 @@
       border-radius: 25px;
       font-size: 13px;
       font-weight: bold;
-      z-index: 9997;
+      z-index: 2147483644 !important;
       display: none;
       box-shadow: 0 5px 20px rgba(255, 0, 85, 0.6);
       white-space: nowrap;
@@ -149,20 +149,25 @@
   `;
   document.head.appendChild(style);
 
-  const comboBtn = document.createElement("div");
-  comboBtn.id = "dola-combo-btn";
-  comboBtn.innerHTML = `
-    <div class="combo-ring"></div>
-    <span style="font-size:15px;text-shadow:0 2px 4px #000;">كومبو</span>
-    <span id="combo-count-txt" style="font-size:14px;color:#fff;text-shadow:0 2px 4px #000;">x1</span>
-  `;
-  document.body.appendChild(comboBtn);
+  let comboBtn = document.getElementById("dola-combo-btn");
+  if (!comboBtn) {
+    comboBtn = document.createElement("div");
+    comboBtn.id = "dola-combo-btn";
+    comboBtn.innerHTML = `
+      <div class="combo-ring"></div>
+      <span style="font-size:15px;text-shadow:0 2px 4px #000;">كومبو</span>
+      <span id="combo-count-txt" style="font-size:13px;color:#fff;text-shadow:0 2px 4px #000;">x1</span>
+    `;
+    document.body.appendChild(comboBtn);
+  }
 
-  const comboBanner = document.createElement("div");
-  comboBanner.id = "combo-float-banner";
-  document.body.appendChild(comboBanner);
+  let comboBanner = document.getElementById("combo-float-banner");
+  if (!comboBanner) {
+    comboBanner = document.createElement("div");
+    comboBanner.id = "combo-float-banner";
+    document.body.appendChild(comboBanner);
+  }
 
-  // Inject Quantity Multiplier Bar reliably into whichever container holds the gifts
   function ensureQtyBar() {
     if (document.getElementById("dola-qty-bar")) return;
     const targetBar = document.getElementById("target-bar");
@@ -228,7 +233,6 @@
     updateQtyBarUI();
   };
 
-  // Fly Gift Animation
   window.flyGiftAnimation = function(icon, targetSeatNum, qtyCount) {
     const seatEls = document.querySelectorAll("#mics-grid .mic-seat");
     const targetEl = seatEls[targetSeatNum - 1];
@@ -321,7 +325,10 @@
   function activateCombo(payload) {
     lastComboPayload = payload;
     comboCount++;
-    document.getElementById("combo-count-txt").innerText = payload.qty > 1 ? `x${comboCount} (×${payload.qty})` : `x${comboCount}`;
+    const txtEl = document.getElementById("combo-count-txt");
+    if (txtEl) {
+      txtEl.innerText = payload.qty > 1 ? `x${comboCount} (×${payload.qty})` : `x${comboCount}`;
+    }
     comboBtn.style.display = "flex";
 
     clearTimeout(comboTimer);
