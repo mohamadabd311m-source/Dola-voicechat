@@ -69,21 +69,14 @@
       position: relative !important;
       z-index: 10 !important;
     }
-    /* Explicit high z-index for ALL room controls above wallpaper */
-    body.has-room-wallpaper .room-header {
+    /* Force ALL direct children inside #room-section and .card (including top bar, mics, chat, inputs) above wallpaper */
+    body.has-room-wallpaper #room-section > *,
+    body.has-room-wallpaper #room-section .card > *,
+    body.has-room-wallpaper .card > * {
       position: relative !important;
       z-index: 25 !important;
-      background: rgba(15, 15, 30, 0.58) !important;
-      border-radius: 14px;
-      padding: 6px 10px !important;
-    }
-    body.has-room-wallpaper #mics-grid {
-      position: relative !important;
-      z-index: 20 !important;
     }
     body.has-room-wallpaper #chat-box {
-      position: relative !important;
-      z-index: 20 !important;
       background: transparent !important;
       background-color: transparent !important;
       backdrop-filter: none !important;
@@ -92,8 +85,6 @@
       box-shadow: none !important;
     }
     body.has-room-wallpaper .chat-input-row {
-      position: relative !important;
-      z-index: 30 !important;
       background: transparent !important;
     }
     body.has-room-wallpaper #chat-input {
