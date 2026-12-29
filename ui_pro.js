@@ -1,4 +1,4 @@
-// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v3)
+// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v4)
 (function() {
   let currentLobbyTab = "rooms";
 
@@ -42,13 +42,15 @@
       cursor: pointer;
     }
 
-    /* Hide lobby list when viewing Games or Profile tabs */
+    /* Hide lobby list ONLY via CSS class when viewing Games or Profile tabs (Never breaks original display style) */
     body.dola-pro-ui.tab-games #lobby-section,
     body.dola-pro-ui.tab-profile #lobby-section,
     body.dola-pro-ui.tab-games #rooms-section,
     body.dola-pro-ui.tab-profile #rooms-section,
     body.dola-pro-ui.tab-games .rooms-list-container,
-    body.dola-pro-ui.tab-profile .rooms-list-container {
+    body.dola-pro-ui.tab-profile .rooms-list-container,
+    body.dola-pro-ui.tab-games #rooms-list,
+    body.dola-pro-ui.tab-profile #rooms-list {
       display: none !important;
     }
 
@@ -74,7 +76,7 @@
       display: none !important;
     }
 
-    /* Hide old bulky mic controls inside room (replaced by clean bottom bar) */
+    /* Hide old bulky mic controls inside room */
     body.dola-pro-ui #mic-controls,
     body.dola-pro-ui .mic-controls {
       display: none !important;
@@ -190,6 +192,34 @@
       to { transform: translateY(0); opacity: 1; }
     }
 
+    /* Dedicated top header bar inside Gifts Drawer */
+    #gifts-drawer-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #2e2e52;
+      padding-bottom: 7px;
+      margin-bottom: 8px;
+    }
+    .drawer-coins-pill {
+      background: rgba(255, 215, 0, 0.16);
+      border: 1px solid #ffd700;
+      color: #ffd700;
+      padding: 3px 11px;
+      border-radius: 14px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    .drawer-close-pill {
+      background: #d32f2f;
+      color: #fff;
+      padding: 3px 10px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
     /* Expand chat box inside Room */
     body.dola-pro-ui #chat-box {
       height: 225px !important;
@@ -232,7 +262,7 @@
   `;
   document.body.appendChild(lobbyNav);
 
-  // Create Room Bottom Nav (with Mic Mute + Leave Seat + Gifts + Games)
+  // Create Room Bottom Nav
   const roomNav = document.createElement("div");
   roomNav.id = "dola-room-nav";
   roomNav.innerHTML = `
@@ -256,38 +286,25 @@
     profModal.appendChild(logoutBtn);
   }
 
-  // Add Coins Counter & Close Button inside Gifts Drawer header
-  const targetRow = document.getElementById("target-row");
-  if (targetRow) {
-    if (!document.getElementById("gifts-drawer-coins")) {
-      const coinsBadge = document.createElement("span");
-      coinsBadge.id = "gifts-drawer-coins";
-      coinsBadge.style.cssText = "margin-right:auto;background:rgba(255,215,0,0.16);border:1px solid #ffd700;color:#ffd700;padding:2px 9px;border-radius:12px;font-size:11px;font-weight:bold;white-space:nowrap;";
-      coinsBadge.innerHTML = `🪙 <span id="drawer-coins-val">0</span>`;
-      targetRow.appendChild(coinsBadge);
-    }
-    if (!document.getElementById("close-gifts-drawer-btn")) {
-      const closeBtn = document.createElement("span");
-      closeBtn.id = "close-gifts-drawer-btn";
-      closeBtn.innerText = "✖";
-      closeBtn.style.cssText = "margin-right:6px;background:#d32f2f;color:#fff;padding:2px 8px;border-radius:8px;font-size:11px;cursor:pointer;";
-      closeBtn.onclick = () => toggleGiftsDrawer(false);
-      targetRow.appendChild(closeBtn);
-    }
+  // Inject dedicated top bar inside .gifts-panel (so renderSeatsAndTargets never wipes it)
+  const giftsPanel = document.querySelector(".gifts-panel");
+  if (giftsPanel && !document.getElementById("gifts-drawer-topbar")) {
+    const topBar = document.createElement("div");
+    topBar.id = "gifts-drawer-topbar";
+    topBar.innerHTML = `
+      <div class="drawer-coins-pill">🪙 رصيدك: <span id="drawer-coins-val">0</span></div>
+      <span style="font-size:12px;color:#ffd700;font-weight:bold;">🎁 صندوق الهدايا</span>
+      <div class="drawer-close-pill" onclick="toggleGiftsDrawer(false)">إغلاق ✖</div>
+    `;
+    giftsPanel.insertBefore(topBar, giftsPanel.firstChild);
   }
 
-  function setLobbyElementsVisible(showRooms) {
-    // Only toggle the actual lobby wrapper/children safely without touching auth-screen
-    const lobbyWrap = document.getElementById("lobby-section") || document.getElementById("rooms-section");
-    if (lobbyWrap) {
-      lobbyWrap.style.display = showRooms ? "" : "none";
-      return;
-    }
+  // Mark lobby blocks safely using a CSS class without touching inline display styles
+  function tagLobbyBlocks() {
     const kids = container.children;
     for (let i = 0; i < kids.length; i++) {
       const el = kids[i];
       const id = el.id || "";
-      // Never touch login/auth elements or modals or room container
       if (
         id === "dola-slim-top" ||
         id === "games-modal" ||
@@ -300,9 +317,19 @@
       ) {
         continue;
       }
-      el.style.display = showRooms ? "" : "none";
+      el.classList.add("dola-lobby-block");
     }
   }
+  tagLobbyBlocks();
+
+  const lobbyBlockStyle = document.createElement("style");
+  lobbyBlockStyle.innerHTML = `
+    body.dola-pro-ui.tab-games .dola-lobby-block,
+    body.dola-pro-ui.tab-profile .dola-lobby-block {
+      display: none !important;
+    }
+  `;
+  document.head.appendChild(lobbyBlockStyle);
 
   function updateTabHighlight(tab) {
     currentLobbyTab = tab;
@@ -338,28 +365,41 @@
     }
   };
 
-  window.triggerRoomLeaveSeat = function() {
+  window.triggerRoomLeaveSeat = async function() {
     if (typeof mySeat === "undefined" || !mySeat) return;
-    if (typeof leaveSeat === "function") {
-      leaveSeat();
-    } else if (typeof clickSeat === "function") {
-      clickSeat(mySeat);
+    // Trigger the original hidden leave button inside #mic-controls if present
+    const origLeaveBtn = document.querySelector("#mic-controls button:last-child, .mic-controls button:last-child");
+    if (origLeaveBtn && typeof origLeaveBtn.click === "function") {
+      origLeaveBtn.click();
+      return;
+    }
+    // Fallback direct cleanup if button wasn't matched
+    const seatToLeave = mySeat;
+    mySeat = null;
+    if (typeof stopPublishingAudio === "function") {
+      try { await stopPublishingAudio(); } catch (e) {}
+    }
+    if (typeof activeRoomId !== "undefined" && activeRoomId && typeof fbSet === "function") {
+      if (typeof seatsData !== "undefined" && seatsData) delete seatsData["seat_" + seatToLeave];
+      await fbSet("rooms/" + activeRoomId + "/seats/seat_" + seatToLeave, null);
+      if (typeof renderSeatsAndTargets === "function") renderSeatsAndTargets();
     }
   };
 
   window.switchLobbyTab = function(tab) {
+    tagLobbyBlocks();
     updateTabHighlight(tab);
 
     if (tab === "rooms") {
-      setLobbyElementsVisible(true);
       if (typeof toggleProfileModal === "function") toggleProfileModal(false);
       if (typeof toggleGamesModal === "function") toggleGamesModal(false);
+      if (typeof loadRooms === "function") {
+        try { loadRooms(); } catch (e) {}
+      }
     } else if (tab === "games") {
-      setLobbyElementsVisible(false);
       if (typeof toggleProfileModal === "function") toggleProfileModal(false);
       if (typeof toggleGamesModal === "function") toggleGamesModal(true);
     } else if (tab === "profile") {
-      setLobbyElementsVisible(false);
       if (typeof toggleGamesModal === "function") toggleGamesModal(false);
       if (typeof toggleProfileModal === "function") toggleProfileModal(true);
     }
@@ -373,7 +413,7 @@
       const inRoom = (typeof activeRoomId !== "undefined" && !!activeRoomId);
 
       if (!isLoggedIn) {
-        document.body.classList.remove("dola-pro-ui", "in-room");
+        document.body.classList.remove("dola-pro-ui", "in-room", "tab-rooms", "tab-games", "tab-profile");
         slimTop.style.display = "none";
         lobbyNav.style.display = "none";
         roomNav.style.display = "none";
@@ -420,7 +460,6 @@
         const pOpen = pMod && pMod.style.display === "block";
         if (!gOpen && !pOpen && currentLobbyTab !== "rooms") {
           updateTabHighlight("rooms");
-          setLobbyElementsVisible(true);
         }
       }
     } catch (e) {}
