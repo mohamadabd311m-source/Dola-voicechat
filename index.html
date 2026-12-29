@@ -1,999 +1,909 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dola VoiceChat</title>
-  <style>
-    body { margin: 0; font-family: Tahoma, sans-serif; background: #12121e; color: #fff; overflow-x: hidden; }
-    
-    #login-screen {
-      position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #12121e;
-      z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box;
-    }
-    .login-box {
-      background: #1e1e30; border: 1px solid #3e3e5e; border-radius: 20px; padding: 25px 20px;
-      width: 100%; max-width: 340px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.6);
-    }
-    .login-box h2 { margin: 0 0 10px; color: #ffd700; font-size: 22px; }
-    .login-box p { font-size: 12px; color: #aaa; margin-bottom: 20px; }
-    .login-input {
-      width: 100%; padding: 12px; margin-bottom: 12px; border-radius: 12px; border: 1px solid #444;
-      background: #2a2a40; color: #fff; font-size: 14px; box-sizing: border-box; text-align: center; outline: none;
-    }
-    .login-btn {
-      width: 100%; padding: 12px; border-radius: 12px; border: none; background: linear-gradient(90deg, #ff8c00, #ff0055);
-      color: #fff; font-size: 15px; font-weight: bold; cursor: pointer;
-    }
-
-    #global-banner {
-      display: none; position: fixed; top: 10px; left: 5%; width: 90%; z-index: 9999;
-      background: linear-gradient(90deg, #ff8c00, #ff0055, #ff8c00);
-      padding: 10px; border-radius: 25px; text-align: center; font-weight: bold;
-      box-shadow: 0 0 15px #ff0055; animation: pulse 1s infinite;
-    }
-    @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.03); } 100% { transform: scale(1); } }
-    
-    .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: #1e1e30; border-bottom: 1px solid #2e2e48; font-size: 12px; }
-    .wallet-box { background: #2a2a40; padding: 4px 10px; border-radius: 20px; color: #ffd700; font-weight: bold; }
-    .top-actions { display: flex; gap: 5px; }
-    .btn-games { background: linear-gradient(45deg, #ff9800, #f44336); color: #fff; border: none; padding: 5px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; cursor: pointer; }
-    .btn-charge { background: #28a745; color: #fff; border: none; padding: 5px 10px; border-radius: 12px; font-size: 12px; cursor: pointer; }
-    .btn-logout { background: #444; color: #ddd; border: none; padding: 3px 7px; border-radius: 8px; font-size: 10px; cursor: pointer; }
-
-    #lobby-screen { padding: 15px; display: none; }
-    .lobby-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
-    .btn-create-room { background: linear-gradient(90deg, #00c853, #009624); color: #fff; border: none; padding: 8px 14px; border-radius: 15px; font-size: 13px; font-weight: bold; cursor: pointer; }
-    .rooms-list { display: flex; flex-direction: column; gap: 10px; }
-    .room-card {
-      background: #1e1e32; border: 1px solid #353555; border-radius: 16px; padding: 14px;
-      display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: 0.2s;
-    }
-    .room-card:active { transform: scale(0.98); background: #282842; }
-    .room-card-info h4 { margin: 0 0 5px; color: #fff; font-size: 15px; }
-    .room-card-info span { font-size: 11px; color: #aaa; }
-    .room-join-badge { background: #ff0055; color: #fff; padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: bold; }
-
-    #room-screen { display: none; }
-    .room-area { padding: 10px 15px; background: radial-gradient(circle at top, #1f1f3a, #12121e); }
-    .room-top-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-    .room-title-badge { font-size: 13px; color: #ffd700; font-weight: bold; }
-    .voice-status-badge { font-size: 10px; background: #25253d; padding: 3px 8px; border-radius: 10px; color: #00e676; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .btn-exit-room { background: #333; color: #ff8a80; border: 1px solid #555; padding: 4px 10px; border-radius: 12px; font-size: 11px; cursor: pointer; }
-
-    .mics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 8px; }
-    .mic-seat { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
-    .mic-circle {
-      width: 52px; height: 52px; border-radius: 50%; background: #25253d;
-      border: 2px dashed #4a4a70; display: flex; align-items: center; justify-content: center;
-      font-size: 19px; transition: 0.2s;
-    }
-    .mic-circle.occupied { border: 2px solid #00e676; background: #1b3b2b; box-shadow: 0 0 10px rgba(0, 230, 118, 0.4); }
-    .mic-circle.muted { border-color: #ff5252; box-shadow: none; }
-    .mic-label { font-size: 10px; color: #bbb; margin-top: 4px; max-width: 65px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-    .mic-controls { display: flex; justify-content: center; gap: 10px; margin-top: 8px; }
-    .ctrl-btn { background: #2a2a40; color: #fff; border: 1px solid #444; padding: 5px 12px; border-radius: 15px; font-size: 12px; cursor: pointer; }
-    .ctrl-btn.active { background: #00c853; border-color: #00c853; color: #000; font-weight: bold; }
-    .ctrl-btn.leave { background: #d32f2f; border-color: #d32f2f; }
-
-    .chat-section { padding: 8px 12px; background: #161626; border-top: 1px solid #25253d; }
-    .chat-box { height: 105px; overflow-y: auto; font-size: 12px; display: flex; flex-direction: column; gap: 5px; margin-bottom: 6px; }
-    .chat-msg { background: rgba(255, 255, 255, 0.06); padding: 5px 10px; border-radius: 10px; width: fit-content; max-width: 90%; }
-    .chat-msg.gift-log { background: rgba(255, 215, 0, 0.15); border: 1px solid rgba(255, 215, 0, 0.4); color: #ffd700; }
-    .chat-input-row { display: flex; gap: 6px; }
-    .chat-input { flex: 1; background: #25253d; border: 1px solid #3e3e5e; color: #fff; padding: 6px 10px; border-radius: 15px; font-size: 12px; outline: none; }
-    .chat-send { background: #3f51b5; color: #fff; border: none; padding: 6px 14px; border-radius: 15px; font-size: 12px; cursor: pointer; }
-
-    .gifts-panel { padding: 8px 10px; background: #1e1e30; border-top: 1px solid #2e2e48; }
-    .target-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; overflow-x: auto; font-size: 12px; color: #ccc; }
-    .target-chip { background: #2a2a40; border: 1px solid #444; color: #fff; padding: 3px 10px; border-radius: 12px; font-size: 11px; cursor: pointer; white-space: nowrap; }
-    .target-chip.selected { background: #ff0055; border-color: #ff0055; font-weight: bold; }
-    .gifts-grid { display: flex; justify-content: space-around; gap: 6px; }
-    .gift-item {
-      background: #2a2a40; border: 1px solid #3e3e5e; border-radius: 10px; padding: 6px;
-      text-align: center; width: 23%; cursor: pointer; transition: 0.2s;
-    }
-    .gift-item:active { transform: scale(0.92); background: #3b3b5c; }
-    .gift-icon { font-size: 22px; display: block; }
-    .gift-name { font-size: 11px; margin: 2px 0; }
-    .gift-price { font-size: 10px; color: #ffd700; font-weight: bold; }
-
-    #games-modal {
-      display: none; position: fixed; bottom: 0; left: 0; width: 100%; background: #1a1a2e;
-      border-top: 2px solid #ff9800; border-radius: 22px 22px 0 0; z-index: 9995;
-      padding: 15px; box-sizing: border-box; box-shadow: 0 -10px 30px rgba(0,0,0,0.85);
-    }
-    .games-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    .games-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
-    .game-tab { flex: 1; padding: 8px; background: #252542; border: 1px solid #3e3e66; color: #ccc; border-radius: 10px; font-size: 12px; cursor: pointer; text-align: center; }
-    .game-tab.active { background: #ff9800; color: #000; font-weight: bold; border-color: #ff9800; }
-    .bet-row { display: flex; justify-content: center; gap: 8px; margin-bottom: 12px; align-items: center; font-size: 12px; }
-    .bet-chip { background: #2a2a4a; border: 1px solid #555; color: #ffd700; padding: 5px 12px; border-radius: 12px; cursor: pointer; font-weight: bold; }
-    .bet-chip.selected { background: #ffd700; color: #000; }
-    .game-stage { background: #121222; border-radius: 15px; padding: 15px; text-align: center; min-height: 130px; display: flex; flex-direction: column; justify-content: center; align-items: center; }
-    .play-btn { background: linear-gradient(90deg, #00c853, #009624); color: #fff; border: none; padding: 10px 22px; border-radius: 15px; font-size: 14px; font-weight: bold; cursor: pointer; margin: 4px; }
-    .boxes-row { display: flex; gap: 15px; justify-content: center; margin-top: 10px; }
-    .mystery-box { font-size: 42px; background: #252542; padding: 10px 15px; border-radius: 15px; border: 2px solid #4a4a7a; cursor: pointer; transition: 0.2s; }
-    .mystery-box:active { transform: scale(0.9); }
-
-    #flying-gift {
-      display: none; position: fixed; top: 38%; left: 50%; transform: translate(-50%, -50%) scale(0.5);
-      font-size: 85px; z-index: 9997; pointer-events: none;
-      text-shadow: 0 0 25px rgba(255, 215, 0, 0.9);
-      transition: transform 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.6s;
-    }
-
-    #win-toast {
-      display: none; position: fixed; top: 55px; left: 50%; transform: translateX(-50%);
-      background: rgba(0, 0, 0, 0.92); border: 2px solid #ffd700; color: #ffd700;
-      padding: 8px 16px; border-radius: 20px; font-weight: bold; font-size: 12px; z-index: 9998; text-align: center; width: 82%;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Dola VoiceChat</title>
+<style>
+body{margin:0;font-family:Tahoma,sans-serif;background:#12121e;color:#fff;overflow-x:hidden}
+#login-screen{position:fixed;top:0;left:0;width:100%;height:100%;background:#12121e;z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+.login-box{background:#1e1e30;border:1px solid #3e3e5e;border-radius:20px;padding:25px 20px;width:100%;max-width:340px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,0.6)}
+.login-box h2{margin:0 0 10px;color:#ffd700;font-size:22px}
+.login-box p{font-size:12px;color:#aaa;margin-bottom:20px}
+.login-input{width:100%;padding:12px;margin-bottom:12px;border-radius:12px;border:1px solid #444;background:#2a2a40;color:#fff;font-size:14px;box-sizing:border-box;text-align:center;outline:none}
+.login-btn{width:100%;padding:12px;border-radius:12px;border:none;background:linear-gradient(90deg,#ff8c00,#ff0055);color:#fff;font-size:15px;font-weight:bold;cursor:pointer}
+#global-banner{display:none;position:fixed;top:10px;left:5%;width:90%;z-index:9999;background:linear-gradient(90deg,#ff8c00,#ff0055,#ff8c00);padding:10px;border-radius:25px;text-align:center;font-weight:bold;box-shadow:0 0 15px #ff0055;animation:pulse 1s infinite}
+@keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.03)}100%{transform:scale(1)}}
+.top-bar{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#1e1e30;border-bottom:1px solid #2e2e48;font-size:12px}
+.profile-trigger{display:flex;align-items:center;gap:6px;background:#2a2a44;border:1px solid #444;padding:3px 8px;border-radius:18px;cursor:pointer}
+.top-avatar{font-size:18px;background:#161626;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1px solid #ffd700}
+.wallet-box{background:#2a2a40;padding:4px 10px;border-radius:20px;color:#ffd700;font-weight:bold}
+.top-actions{display:flex;gap:5px}
+.btn-games{background:linear-gradient(45deg,#ff9800,#f44336);color:#fff;border:none;padding:5px 10px;border-radius:12px;font-size:12px;font-weight:bold;cursor:pointer}
+.btn-charge{background:#28a745;color:#fff;border:none;padding:5px 10px;border-radius:12px;font-size:12px;cursor:pointer}
+.btn-logout{background:#444;color:#ddd;border:none;padding:3px 7px;border-radius:8px;font-size:10px;cursor:pointer}
+#lobby-screen{padding:15px;display:none}
+.lobby-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px}
+.btn-create-room{background:linear-gradient(90deg,#00c853,#009624);color:#fff;border:none;padding:8px 14px;border-radius:15px;font-size:13px;font-weight:bold;cursor:pointer}
+.rooms-list{display:flex;flex-direction:column;gap:10px}
+.room-card{background:#1e1e32;border:1px solid #353555;border-radius:16px;padding:14px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;transition:0.2s}
+.room-card:active{transform:scale(0.98);background:#282842}
+.room-card-info h4{margin:0 0 5px;color:#fff;font-size:15px}
+.room-card-info span{font-size:11px;color:#aaa}
+.room-join-badge{background:#ff0055;color:#fff;padding:6px 12px;border-radius:12px;font-size:12px;font-weight:bold}
+#room-screen{display:none}
+.room-area{padding:10px 15px;background:radial-gradient(circle at top,#1f1f3a,#12121e)}
+.room-top-nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.room-title-badge{font-size:13px;color:#ffd700;font-weight:bold}
+.voice-status-badge{font-size:10px;background:#25253d;padding:3px 8px;border-radius:10px;color:#00e676;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn-exit-room{background:#333;color:#ff8a80;border:1px solid #555;padding:4px 10px;border-radius:12px;font-size:11px;cursor:pointer}
+.mics-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 8px}
+.mic-seat{display:flex;flex-direction:column;align-items:center;cursor:pointer;position:relative}
+.mic-circle{width:52px;height:52px;border-radius:50%;background:#25253d;border:2px dashed #4a4a70;display:flex;align-items:center;justify-content:center;font-size:22px;transition:0.2s;position:relative}
+.mic-circle.occupied{border:2px solid #00e676;background:#1b3b2b;box-shadow:0 0 10px rgba(0,230,118,0.4)}
+.mic-circle.muted{border-color:#ff5252;box-shadow:none}
+.mute-badge{position:absolute;bottom:-2px;right:-2px;background:#d32f2f;color:#fff;font-size:10px;border-radius:50%;width:16px;height:16px;display:flex;align-items:center;justify-content:center}
+.mic-label{font-size:10px;color:#bbb;margin-top:4px;max-width:65px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mic-controls{display:flex;justify-content:center;gap:10px;margin-top:8px}
+.ctrl-btn{background:#2a2a40;color:#fff;border:1px solid #444;padding:5px 12px;border-radius:15px;font-size:12px;cursor:pointer}
+.ctrl-btn.active{background:#00c853;border-color:#00c853;color:#000;font-weight:bold}
+.ctrl-btn.leave{background:#d32f2f;border-color:#d32f2f}
+.chat-section{padding:8px 12px;background:#161626;border-top:1px solid #25253d}
+.chat-box{height:105px;overflow-y:auto;font-size:12px;display:flex;flex-direction:column;gap:5px;margin-bottom:6px}
+.chat-msg{background:rgba(255,255,255,0.06);padding:5px 10px;border-radius:10px;width:fit-content;max-width:90%}
+.chat-msg.gift-log{background:rgba(255,215,0,0.15);border:1px solid rgba(255,215,0,0.4);color:#ffd700}
+.lvl-badge{display:inline-block;padding:1px 5px;border-radius:6px;font-size:10px;font-weight:bold;margin-left:4px;color:#fff}
+.lvl-1{background:#546e7a}.lvl-2{background:#00897b}.lvl-3{background:#1e88e5}.lvl-4{background:#8e24aa}.lvl-5{background:#e53935}.lvl-6{background:linear-gradient(45deg,#ff8f00,#ff0055)}
+.chat-input-row{display:flex;gap:6px}
+.chat-input{flex:1;background:#25253d;border:1px solid #3e3e5e;color:#fff;padding:6px 10px;border-radius:15px;font-size:12px;outline:none}
+.chat-send{background:#3f51b5;color:#fff;border:none;padding:6px 14px;border-radius:15px;font-size:12px;cursor:pointer}
+.gifts-panel{padding:8px 10px;background:#1e1e30;border-top:1px solid #2e2e48}
+.target-row{display:flex;align-items:center;gap:6px;margin-bottom:8px;overflow-x:auto;font-size:12px;color:#ccc}
+.target-chip{background:#2a2a40;border:1px solid #444;color:#fff;padding:3px 10px;border-radius:12px;font-size:11px;cursor:pointer;white-space:nowrap}
+.target-chip.selected{background:#ff0055;border-color:#ff0055;font-weight:bold}
+.gifts-grid{display:flex;justify-content:space-around;gap:6px}
+.gift-item{background:#2a2a40;border:1px solid #3e3e5e;border-radius:10px;padding:6px;text-align:center;width:23%;cursor:pointer;transition:0.2s}
+.gift-item:active{transform:scale(0.92);background:#3b3b5c}
+.gift-icon{font-size:22px;display:block}
+.gift-name{font-size:11px;margin:2px 0}
+.gift-price{font-size:10px;color:#ffd700;font-weight:bold}
+.modal-overlay{display:none;position:fixed;bottom:0;left:0;width:100%;background:#1a1a2e;border-top:2px solid #ff9800;border-radius:22px 22px 0 0;z-index:9995;padding:15px;box-sizing:border-box;box-shadow:0 -10px 30px rgba(0,0,0,0.85);max-height:85vh;overflow-y:auto}
+.modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.profile-card{background:#121222;border:1px solid #353555;border-radius:15px;padding:12px;display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.profile-big-avatar{font-size:38px;width:62px;height:62px;border-radius:50%;background:#252542;border:2px solid #ffd700;display:flex;align-items:center;justify-content:center}
+.xp-bar-bg{width:100%;height:8px;background:#2a2a4a;border-radius:10px;overflow:hidden;margin-top:6px}
+.xp-bar-fill{height:100%;background:linear-gradient(90deg,#00e676,#00b0ff);width:0%;transition:width 0.3s}
+.avatars-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:8px}
+.avatar-opt{font-size:24px;background:#252542;border:2px solid #3e3e66;border-radius:12px;padding:6px 0;text-align:center;cursor:pointer}
+.avatar-opt.selected{border-color:#ffd700;background:#3a321c}
+.games-tabs{display:flex;gap:6px;margin-bottom:12px}
+.game-tab{flex:1;padding:8px;background:#252542;border:1px solid #3e3e66;color:#ccc;border-radius:10px;font-size:12px;cursor:pointer;text-align:center}
+.game-tab.active{background:#ff9800;color:#000;font-weight:bold;border-color:#ff9800}
+.bet-row{display:flex;justify-content:center;gap:8px;margin-bottom:12px;align-items:center;font-size:12px}
+.bet-chip{background:#2a2a4a;border:1px solid #555;color:#ffd700;padding:5px 12px;border-radius:12px;cursor:pointer;font-weight:bold}
+.bet-chip.selected{background:#ffd700;color:#000}
+.game-stage{background:#121222;border-radius:15px;padding:15px;text-align:center;min-height:130px;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.play-btn{background:linear-gradient(90deg,#00c853,#009624);color:#fff;border:none;padding:10px 22px;border-radius:15px;font-size:14px;font-weight:bold;cursor:pointer;margin:4px}
+.boxes-row{display:flex;gap:15px;justify-content:center;margin-top:10px}
+.mystery-box{font-size:42px;background:#252542;padding:10px 15px;border-radius:15px;border:2px solid #4a4a7a;cursor:pointer;transition:0.2s}
+.mystery-box:active{transform:scale(0.9)}
+#flying-gift{display:none;position:fixed;top:38%;left:50%;transform:translate(-50%,-50%) scale(0.5);font-size:85px;z-index:9997;pointer-events:none;text-shadow:0 0 25px rgba(255,215,0,0.9);transition:transform 0.6s cubic-bezier(0.175,0.885,0.32,1.275),opacity 0.6s}
+#win-toast{display:none;position:fixed;top:55px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.92);border:2px solid #ffd700;color:#ffd700;padding:8px 16px;border-radius:20px;font-weight:bold;font-size:12px;z-index:9998;text-align:center;width:82%}
+</style>
 </head>
 <body>
 
-  <div id="login-screen">
-    <div class="login-box">
-      <h2>🎙️ Dola VoiceChat</h2>
-      <p>سجّل دخولك أو أنشئ حساباً جديداً فوراً لحفظ رصيدك</p>
-      <input type="text" id="login-username" class="login-input" placeholder="اسم المستخدم (بالإنجليزي أو الأرقام)">
-      <input type="password" id="login-pass" class="login-input" placeholder="كلمة المرور (أو رمز سري)">
-      <button class="login-btn" id="login-btn" onclick="handleLogin()">دخول / تسجيل جديد</button>
-    </div>
+<div id="login-screen">
+  <div class="login-box">
+    <h2>🎙️ Dola VoiceChat</h2>
+    <p>سجّل دخولك أو أنشئ حساباً جديداً فوراً لحفظ رصيدك</p>
+    <input type="text" id="login-username" class="login-input" placeholder="اسم المستخدم (بالإنجليزي أو الأرقام)">
+    <input type="password" id="login-pass" class="login-input" placeholder="كلمة المرور (أو رمز سري)">
+    <button class="login-btn" id="login-btn" onclick="handleLogin()">دخول / تسجيل جديد</button>
   </div>
+</div>
 
-  <div id="global-banner">🔥 مبروك! لاعب فاز بمضاعف ضخم! 🔥</div>
-  <div id="flying-gift">🌹</div>
-  <div id="win-toast"></div>
+<div id="global-banner">🔥 مبروك! لاعب فاز بمضاعف ضخم! 🔥</div>
+<div id="flying-gift">🌹</div>
+<div id="win-toast"></div>
 
-  <div class="top-bar">
-    <div>
-      <span id="user-name-display" style="color:#64b5f6; font-weight:bold;">...</span>
-      <span style="color:#888; font-size:10px;">(<span id="user-id">...</span>)</span>
-      <button class="btn-logout" onclick="logoutUser()">خروج</button>
-    </div>
-    <div class="wallet-box">🪙 <span id="user-coins">0</span></div>
-    <div class="top-actions">
-      <button class="btn-games" onclick="toggleGamesModal(true)">🎮 ألعاب</button>
-      <button class="btn-charge" onclick="manualCharge()">+ شحن</button>
-    </div>
-  </div>
-
-  <div id="lobby-screen">
-    <div class="lobby-header">
-      <h3 style="margin:0; font-size:16px; color:#ffd700;">🏠 الغرف الصوتية النشطة</h3>
-      <button class="btn-create-room" onclick="createNewRoom()">+ إنشاء غرفة</button>
-    </div>
-    <div class="rooms-list" id="rooms-list">
-      <div style="text-align:center; color:#888; padding:20px;">جاري تحميل الغرف...</div>
-    </div>
-  </div>
-
-  <div id="room-screen">
-    <div class="room-area">
-      <div class="room-top-nav">
-        <span class="room-title-badge" id="current-room-title">🎙️ غرفة Dola</span>
-        <span class="voice-status-badge" id="voice-status" onclick="alert(this.title || this.innerText)">⏳ تجهيز الصوت...</span>
-        <button class="btn-exit-room" onclick="exitCurrentRoom()">🚪 خروج</button>
-      </div>
-      <div class="mics-grid" id="mics-grid"></div>
-      <div class="mic-controls" id="mic-controls" style="display:none;">
-        <button class="ctrl-btn active" id="btn-mute" onclick="toggleMute()">🎤 المايك مفتوح</button>
-        <button class="ctrl-btn leave" onclick="leaveMic()">⬇️ نزول</button>
-      </div>
-    </div>
-
-    <div class="chat-section">
-      <div class="chat-box" id="chat-box"></div>
-      <div class="chat-input-row">
-        <input type="text" id="chat-input" class="chat-input" placeholder="اكتب رسالة للغرفة..." onkeypress="if(event.key==='Enter') sendChat()">
-        <button class="chat-send" onclick="sendChat()">إرسال</button>
-      </div>
-    </div>
-
-    <div class="gifts-panel">
-      <div class="target-row" id="target-row">
-        <span>إرسال إلى:</span>
-        <span style="color:#888;">لا يوجد أحد على المايك</span>
-      </div>
-      <div class="gifts-grid">
-        <div class="gift-item" onclick="sendGift('وردة', '🌹', 10)">
-          <span class="gift-icon">🌹</span>
-          <div class="gift-name">وردة</div>
-          <div class="gift-price">10 🪙</div>
-        </div>
-        <div class="gift-item" onclick="sendGift('قلب', '💖', 50)">
-          <span class="gift-icon">💖</span>
-          <div class="gift-name">قلب</div>
-          <div class="gift-price">50 🪙</div>
-        </div>
-        <div class="gift-item" onclick="sendGift('تاج', '👑', 100)">
-          <span class="gift-icon">👑</span>
-          <div class="gift-name">تاج</div>
-          <div class="gift-price">100 🪙</div>
-        </div>
-        <div class="gift-item" onclick="sendGift('سيارة', '🏎️', 500)">
-          <span class="gift-icon">🏎️</span>
-          <div class="gift-name">سيارة</div>
-          <div class="gift-price">500 🪙</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="remote-audios"></div>
-
-  <div id="games-modal">
-    <div class="games-header">
-      <span style="font-weight:bold; color:#ffd700;">🎮 صالة ألعاب الحظ (رصيدك: <span id="modal-coins">0</span> 🪙)</span>
-      <button onclick="toggleGamesModal(false)" style="background:#d32f2f; color:#fff; border:none; border-radius:10px; padding:4px 10px; cursor:pointer;">إغلاق ✖</button>
-    </div>
-
-    <div class="games-tabs">
-      <div class="game-tab active" id="tab-dice" onclick="switchGame('dice')">🎲 النرد</div>
-      <div class="game-tab" id="tab-wheel" onclick="switchGame('wheel')">🎡 العجلة</div>
-      <div class="game-tab" id="tab-boxes" onclick="switchGame('boxes')">🎁 الصناديق</div>
-    </div>
-
-    <div class="bet-row">
-      <span>قيمة الرهان:</span>
-      <div class="bet-chip selected" id="bet-10" onclick="selectBet(10)">10 🪙</div>
-      <div class="bet-chip" id="bet-50" onclick="selectBet(50)">50 🪙</div>
-      <div class="bet-chip" id="bet-100" onclick="selectBet(100)">100 🪙</div>
-    </div>
-
-    <div class="game-stage" id="stage-dice">
-      <div id="dice-display" style="font-size:45px; margin-bottom:8px;">🎲</div>
-      <div id="dice-status" style="font-size:12px; color:#ccc; margin-bottom:10px;">توقع الرقم واربح 1.9x من رهانك!</div>
+<div class="top-bar">
+  <div style="display:flex;align-items:center;gap:5px;">
+    <div class="profile-trigger" onclick="toggleProfileModal(true)">
+      <div class="top-avatar" id="top-avatar-display">😎</div>
       <div>
-        <button class="play-btn" onclick="playDice('low')">أصغر من 4 (1-3)</button>
-        <button class="play-btn" style="background:linear-gradient(90deg, #ff8c00, #ff0055);" onclick="playDice('high')">أكبر من 3 (4-6)</button>
+        <div id="user-name-display" style="color:#64b5f6;font-weight:bold;font-size:11px;">...</div>
+        <div style="color:#aaa;font-size:9px;">ID: <span id="user-id">...</span></div>
       </div>
     </div>
+    <button class="btn-logout" onclick="logoutUser()">خروج</button>
+  </div>
+  <div class="wallet-box">🪙 <span id="user-coins">0</span></div>
+  <div class="top-actions">
+    <button class="btn-games" onclick="toggleGamesModal(true)">🎮 ألعاب</button>
+    <button class="btn-charge" onclick="manualCharge()">+ شحن</button>
+  </div>
+</div>
 
-    <div class="game-stage" id="stage-wheel" style="display:none;">
-      <div id="wheel-display" style="font-size:45px; margin-bottom:8px;">🎡</div>
-      <div id="wheel-status" style="font-size:12px; color:#ccc; margin-bottom:10px;">المضاعفات المتاحة: 0x | 1.5x | 2x | 3x | 5x | 10x</div>
-      <button class="play-btn" onclick="playWheel()">دوّر العجلة الآن 🚀</button>
+<div id="lobby-screen">
+  <div class="lobby-header">
+    <h3 style="margin:0;font-size:16px;color:#ffd700;">🏠 الغرف الصوتية النشطة</h3>
+    <button class="btn-create-room" onclick="createNewRoom()">+ إنشاء غرفة</button>
+  </div>
+  <div class="rooms-list" id="rooms-list">
+    <div style="text-align:center;color:#888;padding:20px;">جاري تحميل الغرف...</div>
+  </div>
+</div>
+
+<div id="room-screen">
+  <div class="room-area">
+    <div class="room-top-nav">
+      <span class="room-title-badge" id="current-room-title">🎙️ غرفة Dola</span>
+      <span class="voice-status-badge" id="voice-status" onclick="alert(this.title || this.innerText)">⏳ تجهيز الصوت...</span>
+      <button class="btn-exit-room" onclick="exitCurrentRoom()">🚪 خروج</button>
     </div>
-
-    <div class="game-stage" id="stage-boxes" style="display:none;">
-      <div id="boxes-status" style="font-size:12px; color:#ccc;">صندوق واحد فقط فيه كنز يضاعف رهانك 2.5x! اختر صندوقاً:</div>
-      <div class="boxes-row">
-        <div class="mystery-box" onclick="playBoxes(0)">🎁</div>
-        <div class="mystery-box" onclick="playBoxes(1)">🎁</div>
-        <div class="mystery-box" onclick="playBoxes(2)">🎁</div>
-      </div>
+    <div class="mics-grid" id="mics-grid"></div>
+    <div class="mic-controls" id="mic-controls" style="display:none;">
+      <button class="ctrl-btn active" id="btn-mute" onclick="toggleMute()">🎤 المايك مفتوح</button>
+      <button class="ctrl-btn leave" onclick="leaveMic()">⬇️ نزول</button>
     </div>
   </div>
 
-  <script>
-    const DB_BASE = "https" + "://dola-voicechat-417f3-default-rtdb.firebaseio." + "com";
-    const ZEGO_APP_ID = 150699948;
-    const ZEGO_SERVER_SECRET = "023744655301db196f8456a72af1e9d2";
+  <div class="chat-section">
+    <div class="chat-box" id="chat-box"></div>
+    <div class="chat-input-row">
+      <input type="text" id="chat-input" class="chat-input" placeholder="اكتب رسالة للغرفة..." onkeypress="if(event.key==='Enter') sendChat()">
+      <button class="chat-send" onclick="sendChat()">إرسال</button>
+    </div>
+  </div>
 
-    let userId = localStorage.getItem("dola_uid");
-    let username = localStorage.getItem("dola_uname");
-    let currentCoins = 0;
-    let currentBet = 10;
-    let isPlayingGame = false;
-    let lastBannerTime = 0;
-    let lastGiftAnimTime = 0;
-    
-    let activeRoomId = null;
-    let activeRoomName = "";
-    let activeRoomOwner = "";
-    let loggedInZegoRoom = null;
-    let mySeat = null;
-    let isMuted = false;
-    let seatsData = {};
-    let selectedTarget = null;
-    let zg = null;
-    let zegoReady = false;
-    let localStream = null;
-    let appStarted = false;
+  <div class="gifts-panel">
+    <div class="target-row" id="target-row">
+      <span>إرسال إلى:</span>
+      <span style="color:#888;">لا يوجد أحد على المايك</span>
+    </div>
+    <div class="gifts-grid">
+      <div class="gift-item" onclick="sendGift('وردة', '🌹', 10)">
+        <span class="gift-icon">🌹</span>
+        <div class="gift-name">وردة</div>
+        <div class="gift-price">10 🪙</div>
+      </div>
+      <div class="gift-item" onclick="sendGift('قلب', '💖', 50)">
+        <span class="gift-icon">💖</span>
+        <div class="gift-name">قلب</div>
+        <div class="gift-price">50 🪙</div>
+      </div>
+      <div class="gift-item" onclick="sendGift('تاج', '👑', 100)">
+        <span class="gift-icon">👑</span>
+        <div class="gift-name">تاج</div>
+        <div class="gift-price">100 🪙</div>
+      </div>
+      <div class="gift-item" onclick="sendGift('سيارة', '🏎️', 500)">
+        <span class="gift-icon">🏎️</span>
+        <div class="gift-name">سيارة</div>
+        <div class="gift-price">500 🪙</div>
+      </div>
+    </div>
+  </div>
+</div>
 
-    async function generateZegoToken04(appId, userId, secret, effectiveTimeInSeconds, payload) {
-      const createTime = Math.floor(Date.now() / 1000);
-      const tokenInfo = {
-        app_id: appId,
-        user_id: String(userId),
-        nonce: Math.floor(Math.random() * 2147483647),
-        ctime: createTime,
-        expire: createTime + (effectiveTimeInSeconds || 86400),
-        payload: payload || ""
-      };
-      const plainText = JSON.stringify(tokenInfo);
+<div id="remote-audios"></div>
 
-      const iv = crypto.getRandomValues(new Uint8Array(16));
-      const keyBytes = new TextEncoder().encode(secret);
-      const cryptoKey = await crypto.subtle.importKey("raw", keyBytes, { name: "AES-CBC" }, false, ["encrypt"]);
-      const encryptedBuffer = await crypto.subtle.encrypt({ name: "AES-CBC", iv: iv }, cryptoKey, new TextEncoder().encode(plainText));
-      const cipherBytes = new Uint8Array(encryptedBuffer);
+<div id="profile-modal" class="modal-overlay" style="border-top-color:#00b0ff;">
+  <div class="modal-header">
+    <span style="font-weight:bold;color:#00b0ff;">👤 الملف الشخصي والمستوى</span>
+    <button onclick="toggleProfileModal(false)" style="background:#d32f2f;color:#fff;border:none;border-radius:10px;padding:4px 10px;cursor:pointer;">إغلاق ✖</button>
+  </div>
+  <div class="profile-card">
+    <div class="profile-big-avatar" id="prof-avatar-big">😎</div>
+    <div style="flex:1;">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span id="prof-name" style="font-weight:bold;font-size:15px;color:#fff;">...</span>
+        <span id="prof-lvl-badge" class="lvl-badge lvl-1">مستوى 1</span>
+      </div>
+      <div style="font-size:11px;color:#aaa;margin-top:3px;">رقم الحساب (ID): <span id="prof-id">...</span></div>
+      <div style="font-size:11px;color:#00e676;margin-top:6px;display:flex;justify-content:space-between;">
+        <span>نقاط الخبرة (XP): <b id="prof-xp-text">0</b></span>
+        <span id="prof-next-xp">القادم: 100</span>
+      </div>
+      <div class="xp-bar-bg"><div class="xp-bar-fill" id="prof-xp-bar"></div></div>
+    </div>
+  </div>
+  <div style="font-size:12px;color:#ffd700;font-weight:bold;">🎭 اختر أفتارك الشخصي (يظهر على المايك):</div>
+  <div class="avatars-grid" id="avatars-grid"></div>
+</div>
 
-      const totalLen = 8 + 2 + iv.length + 2 + cipherBytes.length;
-      const out = new Uint8Array(totalLen);
-      const view = new DataView(out.buffer);
+<div id="games-modal" class="modal-overlay">
+  <div class="modal-header">
+    <span style="font-weight:bold;color:#ffd700;">🎮 صالة ألعاب الحظ (رصيدك: <span id="modal-coins">0</span> 🪙)</span>
+    <button onclick="toggleGamesModal(false)" style="background:#d32f2f;color:#fff;border:none;border-radius:10px;padding:4px 10px;cursor:pointer;">إغلاق ✖</button>
+  </div>
+  <div class="games-tabs">
+    <div class="game-tab active" id="tab-dice" onclick="switchGame('dice')">🎲 النرد</div>
+    <div class="game-tab" id="tab-wheel" onclick="switchGame('wheel')">🎡 العجلة</div>
+    <div class="game-tab" id="tab-boxes" onclick="switchGame('boxes')">🎁 الصناديق</div>
+  </div>
+  <div class="bet-row">
+    <span>قيمة الرهان:</span>
+    <div class="bet-chip selected" id="bet-10" onclick="selectBet(10)">10 🪙</div>
+    <div class="bet-chip" id="bet-50" onclick="selectBet(50)">50 🪙</div>
+    <div class="bet-chip" id="bet-100" onclick="selectBet(100)">100 🪙</div>
+  </div>
+  <div class="game-stage" id="stage-dice">
+    <div id="dice-display" style="font-size:45px;margin-bottom:8px;">🎲</div>
+    <div id="dice-status" style="font-size:12px;color:#ccc;margin-bottom:10px;">توقع الرقم واربح 1.9x من رهانك!</div>
+    <div>
+      <button class="play-btn" onclick="playDice('low')">أصغر من 4 (1-3)</button>
+      <button class="play-btn" style="background:linear-gradient(90deg,#ff8c00,#ff0055);" onclick="playDice('high')">أكبر من 3 (4-6)</button>
+    </div>
+  </div>
+  <div class="game-stage" id="stage-wheel" style="display:none;">
+    <div id="wheel-display" style="font-size:45px;margin-bottom:8px;">🎡</div>
+    <div id="wheel-status" style="font-size:12px;color:#ccc;margin-bottom:10px;">المضاعفات المتاحة: 0x | 1.5x | 2x | 3x | 5x | 10x</div>
+    <button class="play-btn" onclick="playWheel()">دوّر العجلة الآن 🚀</button>
+  </div>
+  <div class="game-stage" id="stage-boxes" style="display:none;">
+    <div id="boxes-status" style="font-size:12px;color:#ccc;">صندوق واحد فقط فيه كنز يضاعف رهانك 2.5x! اختر صندوقاً:</div>
+    <div class="boxes-row">
+      <div class="mystery-box" onclick="playBoxes(0)">🎁</div>
+      <div class="mystery-box" onclick="playBoxes(1)">🎁</div>
+      <div class="mystery-box" onclick="playBoxes(2)">🎁</div>
+    </div>
+  </div>
+</div>
 
-      view.setBigInt64(0, BigInt(tokenInfo.expire), false);
-      view.setUint16(8, iv.length, false);
-      out.set(iv, 10);
-      view.setUint16(10 + iv.length, cipherBytes.length, false);
-      out.set(cipherBytes, 12 + iv.length);
+<script>
+const DB_BASE="https"+"://dola-voicechat-417f3-default-rtdb.firebaseio."+"com";
+const ZEGO_APP_ID=150699948;
+const ZEGO_SERVER_SECRET="023744655301db196f8456a72af1e9d2";
+const AVATARS=["😎","🦁","👑","🐺","🦊","🐱","🐼","🦅","🔥","💎","👸","🧕"];
+const LEVEL_THRESHOLDS=[0,100,500,1500,3000,6000,12000,25000];
 
-      let binary = "";
-      for (let i = 0; i < out.length; i++) {
-        binary += String.fromCharCode(out[i]);
+let userId=localStorage.getItem("dola_uid");
+let username=localStorage.getItem("dola_uname");
+let currentCoins=0;
+let currentXP=0;
+let currentAvatar="😎";
+let currentBet=10;
+let isPlayingGame=false;
+let lastBannerTime=0;
+let lastGiftAnimTime=0;
+let activeRoomId=null;
+let activeRoomName="";
+let activeRoomOwner="";
+let loggedInZegoRoom=null;
+let mySeat=null;
+let isMuted=false;
+let seatsData={};
+let selectedTarget=null;
+let zg=null;
+let zegoReady=false;
+let localStream=null;
+let appStarted=false;
+
+function getLevelInfo(xp){
+  let lvl=1;
+  for(let i=0;i<LEVEL_THRESHOLDS.length;i++){
+    if(xp>=LEVEL_THRESHOLDS[i]) lvl=i+1;
+  }
+  const currMin=LEVEL_THRESHOLDS[lvl-1]||0;
+  const nextMax=LEVEL_THRESHOLDS[lvl]||(currMin+10000);
+  const pct=Math.min(100,Math.floor(((xp-currMin)/(nextMax-currMin))*100));
+  const badgeClass="lvl-"+Math.min(6,lvl);
+  return {lvl,currMin,nextMax,pct,badgeClass};
+}
+
+async function generateZegoToken04(appId,userId,secret,effectiveTimeInSeconds,payload){
+  const createTime=Math.floor(Date.now()/1000);
+  const tokenInfo={app_id:appId,user_id:String(userId),nonce:Math.floor(Math.random()*2147483647),ctime:createTime,expire:createTime+(effectiveTimeInSeconds||86400),payload:payload||""};
+  const plainText=JSON.stringify(tokenInfo);
+  const iv=crypto.getRandomValues(new Uint8Array(16));
+  const keyBytes=new TextEncoder().encode(secret);
+  const cryptoKey=await crypto.subtle.importKey("raw",keyBytes,{name:"AES-CBC"},false,["encrypt"]);
+  const encryptedBuffer=await crypto.subtle.encrypt({name:"AES-CBC",iv:iv},cryptoKey,new TextEncoder().encode(plainText));
+  const cipherBytes=new Uint8Array(encryptedBuffer);
+  const totalLen=8+2+iv.length+2+cipherBytes.length;
+  const out=new Uint8Array(totalLen);
+  const view=new DataView(out.buffer);
+  view.setBigInt64(0,BigInt(tokenInfo.expire),false);
+  view.setUint16(8,iv.length,false);
+  out.set(iv,10);
+  view.setUint16(10+iv.length,cipherBytes.length,false);
+  out.set(cipherBytes,12+iv.length);
+  let binary="";
+  for(let i=0;i<out.length;i++) binary+=String.fromCharCode(out[i]);
+  return "04"+btoa(binary);
+}
+
+async function fbGet(path){
+  const res=await fetch(DB_BASE+"/"+path+".json");
+  return await res.json();
+}
+async function fbSet(path,data){
+  await fetch(DB_BASE+"/"+path+".json",{method:"PUT",body:JSON.stringify(data)});
+}
+async function fbPost(path,data){
+  await fetch(DB_BASE+"/"+path+".json",{method:"POST",body:JSON.stringify(data)});
+}
+
+async function updateSystemPool(jackpotAdd,adminAdd,jackpotSubtract=0){
+  try{
+    const pool=(await fbGet("system_pool"))||{jackpot_pool:0,admin_profit:0};
+    const newJackpot=Math.max(0,(pool.jackpot_pool||0)+jackpotAdd-jackpotSubtract);
+    const newAdmin=(pool.admin_profit||0)+adminAdd;
+    await fbSet("system_pool",{jackpot_pool:newJackpot,admin_profit:newAdmin});
+  }catch(e){}
+}
+
+function updateCoinsUI(val){
+  currentCoins=val;
+  document.getElementById("user-coins").innerText=currentCoins;
+  document.getElementById("modal-coins").innerText=currentCoins;
+}
+
+function updateProfileUI(){
+  document.getElementById("top-avatar-display").innerText=currentAvatar;
+  document.getElementById("prof-avatar-big").innerText=currentAvatar;
+  document.getElementById("prof-name").innerText=username;
+  document.getElementById("prof-id").innerText=userId;
+  const info=getLevelInfo(currentXP);
+  const badge=document.getElementById("prof-lvl-badge");
+  badge.innerText="مستوى "+info.lvl;
+  badge.className="lvl-badge "+info.badgeClass;
+  document.getElementById("prof-xp-text").innerText=currentXP;
+  document.getElementById("prof-next-xp").innerText="المستوى القادم: "+info.nextMax;
+  document.getElementById("prof-xp-bar").style.width=info.pct+"%";
+
+  const grid=document.getElementById("avatars-grid");
+  grid.innerHTML=AVATARS.map(av=>`<div class="avatar-opt${av===currentAvatar?' selected':''}" onclick="selectAvatar('${av}')">${av}</div>`).join("");
+}
+
+async function selectAvatar(av){
+  currentAvatar=av;
+  updateProfileUI();
+  await fbSet("users/"+userId+"/avatar",av);
+  if(mySeat&&activeRoomId){
+    seatsData["seat_"+mySeat].avatar=av;
+    renderSeatsAndTargets();
+    await fbSet("rooms/"+activeRoomId+"/seats/seat_"+mySeat+"/avatar",av);
+  }
+  showToast("✅ تم تحديث أفتارك الشخصي!");
+}
+
+function toggleProfileModal(show){
+  if(show) updateProfileUI();
+  document.getElementById("profile-modal").style.display=show?"block":"none";
+}
+
+async function handleLogin(){
+  const rawUser=document.getElementById("login-username").value.trim().toLowerCase().replace(/[^a-z0-9_]/g,"");
+  const pass=document.getElementById("login-pass").value.trim();
+  const btn=document.getElementById("login-btn");
+  if(!rawUser||rawUser.length<3){alert("يرجى كتابة اسم مستخدم بالإنجليزي أو الأرقام (3 أحرف على الأقل).");return;}
+  if(!pass||pass.length<3){alert("يرجى كتابة كلمة مرور (3 خانات على الأقل).");return;}
+  btn.innerText="جاري التحقق...";
+  btn.disabled=true;
+  try{
+    const existingAccount=await fbGet("accounts/"+rawUser);
+    if(existingAccount){
+      if(existingAccount.pass!==pass){alert("❌ كلمة المرور غير صحيحة لهذا الحساب!");btn.innerText="دخول / تسجيل جديد";btn.disabled=false;return;}
+      userId=existingAccount.uid;
+      username=rawUser;
+    }else{
+      userId=Math.floor(100000+Math.random()*900000).toString();
+      username=rawUser;
+      await fbSet("accounts/"+rawUser,{uid:userId,pass:pass,created:Date.now()});
+      await fbSet("users/"+userId,{username:rawUser,coins:100,xp:0,avatar:"😎"});
+    }
+    localStorage.setItem("dola_uid",userId);
+    localStorage.setItem("dola_uname",username);
+    document.getElementById("login-screen").style.display="none";
+    initAppShell();
+  }catch(e){
+    alert("حدث خطأ في الاتصال، حاول مرة أخرى.");
+    btn.innerText="دخول / تسجيل جديد";
+    btn.disabled=false;
+  }
+}
+
+async function logoutUser(){
+  if(activeRoomId) await exitCurrentRoom();
+  localStorage.removeItem("dola_uid");
+  localStorage.removeItem("dola_uname");
+  location.reload();
+}
+
+async function loadRoomsList(){
+  const listEl=document.getElementById("rooms-list");
+  let rooms=(await fbGet("rooms_directory"))||{};
+  if(!rooms["DolaRoom1"]){
+    rooms["DolaRoom1"]={id:"DolaRoom1",name:"🎙️ غرفة Dola الرسمية",owner:"الإدارة"};
+    await fbSet("rooms_directory/DolaRoom1",rooms["DolaRoom1"]);
+  }
+  listEl.innerHTML=Object.values(rooms).map(r=>`
+    <div class="room-card" onclick="enterRoom('${r.id}','${r.name.replace(/'/g,"")}','${(r.owner||"").replace(/'/g,"")}')">
+      <div class="room-card-info"><h4>${r.name}</h4><span>المالك: ${r.owner}</span></div>
+      <div class="room-join-badge">دخول 🎙️</div>
+    </div>`).join("");
+}
+
+async function createNewRoom(){
+  const roomTitle=prompt("اكتب اسم غرفتك الجديدة:");
+  if(!roomTitle||roomTitle.trim().length<2) return;
+  const newId="room_"+userId+"_"+Math.floor(100+Math.random()*900);
+  const roomObj={id:newId,name:"🔥 "+roomTitle.trim(),owner:username};
+  await fbSet("rooms_directory/"+newId,roomObj);
+  enterRoom(newId,roomObj.name,username);
+}
+
+async function connectVoiceToRoom(roomId){
+  if(!zegoReady||!zg||loggedInZegoRoom===roomId) return;
+  const statusEl=document.getElementById("voice-status");
+  try{
+    if(loggedInZegoRoom) zg.logoutRoom(loggedInZegoRoom);
+    const token=await generateZegoToken04(ZEGO_APP_ID,userId,ZEGO_SERVER_SECRET,86400,"");
+    await zg.loginRoom(roomId,token,{userID:userId,userName:username});
+    loggedInZegoRoom=roomId;
+    statusEl.innerText="🔊 الصوت متصل";
+    statusEl.title="متصل بمحرك الصوت بنجاح";
+    statusEl.style.color="#00e676";
+    if(mySeat) startPublishingAudio();
+  }catch(e){
+    const errDetail=(e&&e.code)?("كود: "+e.code):(e&&e.message?e.message:String(e));
+    statusEl.innerText="⚠️ خطأ: "+errDetail;
+    statusEl.title=errDetail;
+    statusEl.style.color="#ff5252";
+  }
+}
+
+async function enterRoom(roomId,roomName,roomOwner){
+  activeRoomId=roomId;
+  activeRoomName=roomName;
+  activeRoomOwner=roomOwner||"";
+  seatsData={};
+  selectedTarget=null;
+  mySeat=null;
+  document.getElementById("lobby-screen").style.display="none";
+  document.getElementById("room-screen").style.display="block";
+  document.getElementById("current-room-title").innerText=roomName;
+  document.getElementById("chat-box").innerHTML="";
+  document.getElementById("mic-controls").style.display="none";
+  document.getElementById("voice-status").innerText=zegoReady?"⏳ ربط الصوت...":"⏳ تحميل محرك الصوت...";
+  renderSeatsAndTargets();
+  loadChat();
+  connectVoiceToRoom(roomId);
+}
+
+async function exitCurrentRoom(){
+  if(mySeat) await leaveMic();
+  if(zegoReady&&zg&&loggedInZegoRoom){zg.logoutRoom(loggedInZegoRoom);loggedInZegoRoom=null;}
+  activeRoomId=null;
+  activeRoomOwner="";
+  document.getElementById("room-screen").style.display="none";
+  document.getElementById("lobby-screen").style.display="block";
+  loadRoomsList();
+}
+
+function renderSeatsAndTargets(){
+  const grid=document.getElementById("mics-grid");
+  const targetRow=document.getElementById("target-row");
+  grid.innerHTML="";
+  let activeUsers=[];
+  for(let i=1;i<=8;i++){
+    const occ=seatsData["seat_"+i];
+    if(occ&&occ.uid) activeUsers.push({seat:i,uid:occ.uid,uname:occ.uname||occ.uid});
+    const seatDiv=document.createElement("div");
+    seatDiv.className="mic-seat";
+    seatDiv.onclick=()=>clickSeat(i);
+    const circle=document.createElement("div");
+    circle.className="mic-circle"+(occ?" occupied":"")+(occ&&occ.muted?" muted":"");
+    if(occ){
+      circle.innerHTML=(occ.avatar||"🎙️")+(occ.muted?'<span class="mute-badge">🔇</span>':'');
+    }else{
+      circle.innerText="➕";
+    }
+    const label=document.createElement("div");
+    label.className="mic-label";
+    label.innerText=occ?(occ.uname||occ.uid):("مايك "+i);
+    seatDiv.appendChild(circle);
+    seatDiv.appendChild(label);
+    grid.appendChild(seatDiv);
+  }
+  if(activeUsers.length===0){
+    selectedTarget=null;
+    targetRow.innerHTML='<span>إرسال إلى:</span> <span style="color:#888;">لا يوجد أحد على المايك</span>';
+  }else{
+    if(!selectedTarget||!activeUsers.some(u=>u.uid===selectedTarget)) selectedTarget=activeUsers[0].uid;
+    let html='<span>إرسال إلى:</span>';
+    activeUsers.forEach(u=>{
+      const isSel=(u.uid===selectedTarget)?" selected":"";
+      html+=`<div class="target-chip${isSel}" onclick="selectTarget('${u.uid}')">${u.uname} (مايك ${u.seat})</div>`;
+    });
+    targetRow.innerHTML=html;
+  }
+}
+
+function selectTarget(uid){selectedTarget=uid;renderSeatsAndTargets();}
+
+async function clickSeat(seatNum){
+  if(!activeRoomId) return;
+  const occ=seatsData["seat_"+seatNum];
+  if(occ&&occ.uid!==userId){
+    const isOwner=(activeRoomOwner===username)||(activeRoomOwner==="الإدارة"&&username==="admin");
+    if(isOwner){
+      const targetName=occ.uname||occ.uid;
+      if(confirm(`هل تريد إنزال (${targetName}) من المايك؟`)){
+        delete seatsData["seat_"+seatNum];
+        renderSeatsAndTargets();
+        await fbSet("rooms/"+activeRoomId+"/seats/seat_"+seatNum,null);
+        showToast(`⬇️ تم إنزال (${targetName}) من المايك.`);
       }
-      return "04" + btoa(binary);
+    }else{
+      showToast("⚠️ هذا المايك مشغول حالياً!");
     }
+    return;
+  }
+  if(mySeat===seatNum) return;
+  if(mySeat) await fbSet("rooms/"+activeRoomId+"/seats/seat_"+mySeat,null);
+  mySeat=seatNum;
+  isMuted=false;
+  const seatPayload={uid:userId,uname:username,avatar:currentAvatar,muted:false,lastPing:Date.now()};
+  seatsData["seat_"+seatNum]=seatPayload;
+  renderSeatsAndTargets();
+  document.getElementById("mic-controls").style.display="flex";
+  await fbSet("rooms/"+activeRoomId+"/seats/seat_"+seatNum,seatPayload);
+  if(loggedInZegoRoom===activeRoomId) startPublishingAudio();
+  else connectVoiceToRoom(activeRoomId);
+}
 
-    async function fbGet(path) {
-      const res = await fetch(DB_BASE + "/" + path + ".json");
-      return await res.json();
-    }
+async function leaveMic(){
+  if(!mySeat||!activeRoomId) return;
+  const oldSeat=mySeat;
+  mySeat=null;
+  delete seatsData["seat_"+oldSeat];
+  renderSeatsAndTargets();
+  document.getElementById("mic-controls").style.display="none";
+  await fbSet("rooms/"+activeRoomId+"/seats/seat_"+oldSeat,null);
+  stopPublishingAudio();
+}
 
-    async function fbSet(path, data) {
-      await fetch(DB_BASE + "/" + path + ".json", {
-        method: "PUT",
-        body: JSON.stringify(data)
-      });
-    }
+async function toggleMute(){
+  if(!mySeat||!activeRoomId) return;
+  isMuted=!isMuted;
+  const btn=document.getElementById("btn-mute");
+  btn.innerText=isMuted?"🔇 المايك مكتوم":"🎤 المايك مفتوح";
+  btn.className=isMuted?"ctrl-btn":"ctrl-btn active";
+  const seatPayload={uid:userId,uname:username,avatar:currentAvatar,muted:isMuted,lastPing:Date.now()};
+  seatsData["seat_"+mySeat]=seatPayload;
+  renderSeatsAndTargets();
+  await fbSet("rooms/"+activeRoomId+"/seats/seat_"+mySeat,seatPayload);
+  if(zg&&localStream) zg.mutePublishStreamAudio(localStream,isMuted);
+}
 
-    async function fbPost(path, data) {
-      await fetch(DB_BASE + "/" + path + ".json", {
-        method: "POST",
-        body: JSON.stringify(data)
-      });
-    }
+async function startPublishingAudio(){
+  if(!zg||!zegoReady) return;
+  try{
+    stopPublishingAudio();
+    localStream=await zg.createStream({camera:{video:false,audio:true}});
+    zg.startPublishingStream("stream_"+userId,localStream);
+    showToast("🎙️ أنت الآن على الهواء بالصوت!");
+  }catch(e){
+    const errDetail=(e&&e.code)?("كود: "+e.code):(e&&e.message?e.message:String(e));
+    showToast("⚠️ تعذر فتح المايك ("+errDetail+")");
+  }
+}
 
-    async function updateSystemPool(jackpotAdd, adminAdd, jackpotSubtract = 0) {
-      try {
-        const pool = (await fbGet("system_pool")) || { jackpot_pool: 0, admin_profit: 0 };
-        const newJackpot = Math.max(0, (pool.jackpot_pool || 0) + jackpotAdd - jackpotSubtract);
-        const newAdmin = (pool.admin_profit || 0) + adminAdd;
-        await fbSet("system_pool", { jackpot_pool: newJackpot, admin_profit: newAdmin });
-      } catch (e) {}
-    }
+function stopPublishingAudio(){
+  if(zg&&localStream){
+    try{zg.stopPublishingStream("stream_"+userId);zg.destroyStream(localStream);}catch(e){}
+    localStream=null;
+  }
+}
 
-    function updateCoinsUI(val) {
-      currentCoins = val;
-      document.getElementById("user-coins").innerText = currentCoins;
-      document.getElementById("modal-coins").innerText = currentCoins;
-    }
+async function sendChat(){
+  if(!activeRoomId) return;
+  const input=document.getElementById("chat-input");
+  const text=input.value.trim();
+  if(!text) return;
+  input.value="";
+  const lvl=getLevelInfo(currentXP).lvl;
+  await fbPost("rooms/"+activeRoomId+"/chat",{uid:userId,uname:username,lvl:lvl,text:text,type:"normal",time:Date.now()});
+  loadChat();
+}
 
-    async function handleLogin() {
-      const rawUser = document.getElementById("login-username").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
-      const pass = document.getElementById("login-pass").value.trim();
-      const btn = document.getElementById("login-btn");
+async function loadChat(){
+  if(!activeRoomId) return;
+  const chatData=await fbGet("rooms/"+activeRoomId+"/chat");
+  if(!chatData) return;
+  const box=document.getElementById("chat-box");
+  const msgs=Object.values(chatData).slice(-20);
+  box.innerHTML=msgs.map(m=>{
+    if(m.type==="gift") return `<div class="chat-msg gift-log">${m.text}</div>`;
+    const mLvl=m.lvl||1;
+    const bCls="lvl-"+Math.min(6,mLvl);
+    return `<div class="chat-msg"><span class="lvl-badge ${bCls}">مستوى ${mLvl}</span><b style="color:#64b5f6;">${m.uname||m.uid}:</b> ${m.text}</div>`;
+  }).join("");
+  box.scrollTop=box.scrollHeight;
+}
 
-      if (!rawUser || rawUser.length < 3) {
-        alert("يرجى كتابة اسم مستخدم بالإنجليزي أو الأرقام (3 أحرف على الأقل).");
-        return;
-      }
-      if (!pass || pass.length < 3) {
-        alert("يرجى كتابة كلمة مرور (3 خانات على الأقل).");
-        return;
-      }
+function playFlyingGift(icon){
+  const el=document.getElementById("flying-gift");
+  el.innerText=icon;
+  el.style.display="block";
+  el.style.opacity="1";
+  el.style.transform="translate(-50%,-50%) scale(1.3)";
+  setTimeout(()=>{el.style.transform="translate(-50%,-120%) scale(1.6)";el.style.opacity="0";},900);
+  setTimeout(()=>{el.style.display="none";el.style.transform="translate(-50%,-50%) scale(0.5)";},1500);
+}
 
-      btn.innerText = "جاري التحقق...";
-      btn.disabled = true;
+async function triggerGlobalBanner(msg){
+  lastBannerTime=Date.now();
+  await fbSet("global_banner",{text:msg,time:lastBannerTime});
+  const banner=document.getElementById("global-banner");
+  banner.innerText=msg;
+  banner.style.display="block";
+  setTimeout(()=>{banner.style.display="none";},7000);
+}
 
-      try {
-        const existingAccount = await fbGet("accounts/" + rawUser);
-        if (existingAccount) {
-          if (existingAccount.pass !== pass) {
-            alert("❌ كلمة المرور غير صحيحة لهذا الحساب!");
-            btn.innerText = "دخول / تسجيل جديد";
-            btn.disabled = false;
-            return;
-          }
-          userId = existingAccount.uid;
-          username = rawUser;
-        } else {
-          userId = Math.floor(100000 + Math.random() * 900000).toString();
-          username = rawUser;
-          await fbSet("accounts/" + rawUser, { uid: userId, pass: pass, created: Date.now() });
-          await fbSet("users/" + userId, { username: rawUser, coins: 100 });
+async function sendGift(giftName,icon,price){
+  if(!activeRoomId) return;
+  if(!selectedTarget){showToast("⚠️ اصعد على مايك أولاً أو اختر شخصاً على المايك لإرسال الهدية!");return;}
+  if(currentCoins<price){alert("رصيدك لا يكفي! اضغط على زر (+ شحن) لشحن رصيدك.");return;}
+
+  let newBalance=currentCoins-price;
+  const receiverShare=Math.floor(price*0.50);
+  const jackpotShare=Math.floor(price*0.35);
+  const adminShare=price-receiverShare-jackpotShare;
+
+  if(selectedTarget===userId) newBalance+=receiverShare;
+  else{
+    const targetCoins=(await fbGet("users/"+selectedTarget+"/coins"))||0;
+    await fbSet("users/"+selectedTarget+"/coins",targetCoins+receiverShare);
+  }
+
+  const chance=Math.floor(Math.random()*1000)+1;
+  let multiplier=0;
+  if(chance===1000) multiplier=1000;
+  else if(chance>=985) multiplier=100;
+  else if(chance>=700) multiplier=2;
+
+  const winAmount=price*multiplier;
+  newBalance+=winAmount;
+
+  const oldLvl=getLevelInfo(currentXP).lvl;
+  currentXP+=price;
+  const newLvl=getLevelInfo(currentXP).lvl;
+
+  updateCoinsUI(newBalance);
+  updateProfileUI();
+  await fbSet("users/"+userId+"/coins",newBalance);
+  await fbSet("users/"+userId+"/xp",currentXP);
+  await updateSystemPool(jackpotShare,adminShare,winAmount);
+
+  lastGiftAnimTime=Date.now();
+  playFlyingGift(icon);
+  await fbSet("rooms/"+activeRoomId+"/last_gift",{icon:icon,time:lastGiftAnimTime});
+  await fbPost("rooms/"+activeRoomId+"/chat",{type:"gift",text:`${icon} قام (${username}) بإهداء ${giftName} إلى (${selectedTarget}) [+${receiverShare} 🪙]`,time:Date.now()});
+  loadChat();
+
+  if(newLvl>oldLvl) showToast(`🎊 مبروك! ارتفع مستواك إلى (مستوى ${newLvl})!`);
+  else if(multiplier>0){
+    showToast(`🎉 كفو! أرسلت ${giftName} وربحت ${multiplier}x (${winAmount} كوينز)!`);
+    if(multiplier>=100) await triggerGlobalBanner(`🔥 أسطورة! اللاعب (${username}) طش ${giftName} وشال شريط ${multiplier}x بـ (${winAmount} كوينز) في ${activeRoomName}! 🔥`);
+  }
+}
+
+function toggleGamesModal(show){
+  document.getElementById("games-modal").style.display=show?"block":"none";
+  document.getElementById("modal-coins").innerText=currentCoins;
+}
+
+function switchGame(gameName){
+  ["dice","wheel","boxes"].forEach(g=>{
+    document.getElementById("tab-"+g).className=(g===gameName)?"game-tab active":"game-tab";
+    document.getElementById("stage-"+g).style.display=(g===gameName)?"flex":"none";
+  });
+}
+
+function selectBet(amount){
+  currentBet=amount;
+  [10,50,100].forEach(b=>{document.getElementById("bet-"+b).className=(b===amount)?"bet-chip selected":"bet-chip";});
+}
+
+async function playDice(choice){
+  if(isPlayingGame) return;
+  if(currentCoins<currentBet){alert("رصيدك لا يكفي للرهان!");return;}
+  isPlayingGame=true;
+  const bet=currentBet;
+  let newBalance=currentCoins-bet;
+  updateCoinsUI(newBalance);
+  const display=document.getElementById("dice-display");
+  const status=document.getElementById("dice-status");
+  status.innerText="جاري رمي النرد...";
+  setTimeout(async()=>{
+    const roll=Math.floor(Math.random()*6)+1;
+    const diceFaces=["⚀","⚁","⚂","⚃","⚄","⚅"];
+    display.innerText=diceFaces[roll-1]+" ("+roll+")";
+    const won=(choice==="low"&&roll<=3)||(choice==="high"&&roll>=4);
+    const winAmount=won?Math.floor(bet*1.9):0;
+    newBalance+=winAmount;
+    updateCoinsUI(newBalance);
+    await fbSet("users/"+userId+"/coins",newBalance);
+    await updateSystemPool(Math.floor(bet*0.8),Math.floor(bet*0.2),winAmount);
+    if(won){
+      status.innerHTML=`<span style="color:#00e676;font-weight:bold;">🎉 مبروك! ربحت ${winAmount} كوينز!</span>`;
+      if(winAmount>=500) await triggerGlobalBanner(`🎲 حظ نار! اللاعب (${username}) ربح ${winAmount} كوينز في لعبة النرد!`);
+    }else status.innerHTML=`<span style="color:#ff5252;">حظ أوفر! طلع الرقم ${roll}.</span>`;
+    isPlayingGame=false;
+  },600);
+}
+
+async function playWheel(){
+  if(isPlayingGame) return;
+  if(currentCoins<currentBet){alert("رصيدك لا يكفي للرهان!");return;}
+  isPlayingGame=true;
+  const bet=currentBet;
+  let newBalance=currentCoins-bet;
+  updateCoinsUI(newBalance);
+  const display=document.getElementById("wheel-display");
+  const status=document.getElementById("wheel-status");
+  status.innerText="العجلة تدور...";
+  display.style.transform="rotate(720deg)";
+  display.style.transition="transform 0.8s ease-out";
+  setTimeout(async()=>{
+    display.style.transition="none";
+    display.style.transform="rotate(0deg)";
+    const r=Math.random()*100;
+    let mult=0;
+    if(r<45) mult=0;else if(r<75) mult=1.5;else if(r<90) mult=2;else if(r<97) mult=3;else if(r<99.5) mult=5;else mult=10;
+    const winAmount=Math.floor(bet*mult);
+    newBalance+=winAmount;
+    updateCoinsUI(newBalance);
+    await fbSet("users/"+userId+"/coins",newBalance);
+    await updateSystemPool(Math.floor(bet*0.8),Math.floor(bet*0.2),winAmount);
+    if(winAmount>0){
+      status.innerHTML=`<span style="color:#00e676;font-weight:bold;">🎡 وقفت على ${mult}x! ربحت ${winAmount} كوينز!</span>`;
+      if(winAmount>=500) await triggerGlobalBanner(`🎡 ضربة معلم! اللاعب (${username}) ربح ${winAmount} كوينز في عجلة الحظ!`);
+    }else status.innerHTML=`<span style="color:#ff5252;">وقفت على 0x! جرب مرة ثانية.</span>`;
+    isPlayingGame=false;
+  },850);
+}
+
+async function playBoxes(chosenIndex){
+  if(isPlayingGame) return;
+  if(currentCoins<currentBet){alert("رصيدك لا يكفي للرهان!");return;}
+  isPlayingGame=true;
+  const bet=currentBet;
+  let newBalance=currentCoins-bet;
+  updateCoinsUI(newBalance);
+  const status=document.getElementById("boxes-status");
+  const winningBox=Math.floor(Math.random()*3);
+  const won=(chosenIndex===winningBox);
+  const winAmount=won?Math.floor(bet*2.5):0;
+  newBalance+=winAmount;
+  updateCoinsUI(newBalance);
+  await fbSet("users/"+userId+"/coins",newBalance);
+  await updateSystemPool(Math.floor(bet*0.8),Math.floor(bet*0.2),winAmount);
+  if(won){
+    status.innerHTML=`<span style="color:#00e676;font-weight:bold;">💎 فتحت صندوق الكنز وربحت ${winAmount} كوينز (2.5x)!</span>`;
+    if(winAmount>=500) await triggerGlobalBanner(`🎁 صائد الكنوز! اللاعب (${username}) ربح ${winAmount} كوينز في لعبة الصناديق!`);
+  }else status.innerHTML=`<span style="color:#ff5252;">💨 الصندوق فارغ! الكنز كان في الصندوق رقم (${winningBox+1}).</span>`;
+  isPlayingGame=false;
+}
+
+async function initZegoEngine(){
+  const s=document.createElement("script");
+  s.src="https"+"://cdn.jsdelivr."+"net/npm/zego-express-engine-webrtc/ZegoExpressWebRTC.js";
+  s.onload=async()=>{
+    const ZegoExpressEngine=window.ZegoExpressEngine;
+    zg=new ZegoExpressEngine(ZEGO_APP_ID,"wss"+"://webliveroom150699948-api.coolzcloud."+"com/ws");
+    zg.on("roomStreamUpdate",async(roomID,updateType,streamList)=>{
+      if(updateType==="ADD"){
+        for(const stream of streamList){
+          const remoteStream=await zg.startPlayingStream(stream.streamID);
+          const audio=document.createElement("audio");
+          audio.id="audio_"+stream.streamID;
+          audio.autoplay=true;
+          audio.playsInline=true;
+          audio.srcObject=remoteStream;
+          document.getElementById("remote-audios").appendChild(audio);
+          audio.play().catch(()=>{});
         }
-
-        localStorage.setItem("dola_uid", userId);
-        localStorage.setItem("dola_uname", username);
-        document.getElementById("login-screen").style.display = "none";
-        initAppShell();
-      } catch (e) {
-        alert("حدث خطأ في الاتصال، حاول مرة أخرى.");
-        btn.innerText = "دخول / تسجيل جديد";
-        btn.disabled = false;
-      }
-    }
-
-    async function logoutUser() {
-      if (activeRoomId) await exitCurrentRoom();
-      localStorage.removeItem("dola_uid");
-      localStorage.removeItem("dola_uname");
-      location.reload();
-    }
-
-    async function loadRoomsList() {
-      const listEl = document.getElementById("rooms-list");
-      let rooms = (await fbGet("rooms_directory")) || {};
-
-      if (!rooms["DolaRoom1"]) {
-        rooms["DolaRoom1"] = { id: "DolaRoom1", name: "🎙️ غرفة Dola الرسمية", owner: "الإدارة" };
-        await fbSet("rooms_directory/DolaRoom1", rooms["DolaRoom1"]);
-      }
-
-      const roomValues = Object.values(rooms);
-      listEl.innerHTML = roomValues.map(r => `
-        <div class="room-card" onclick="enterRoom('${r.id}', '${r.name.replace(/'/g, "")}', '${(r.owner || "").replace(/'/g, "")}')">
-          <div class="room-card-info">
-            <h4>${r.name}</h4>
-            <span>المالك: ${r.owner}</span>
-          </div>
-          <div class="room-join-badge">دخول 🎙️</div>
-        </div>
-      `).join("");
-    }
-
-    async function createNewRoom() {
-      const roomTitle = prompt("اكتب اسم غرفتك الجديدة:");
-      if (!roomTitle || roomTitle.trim().length < 2) return;
-      const newId = "room_" + userId + "_" + Math.floor(100 + Math.random() * 900);
-      const roomObj = { id: newId, name: "🔥 " + roomTitle.trim(), owner: username };
-      await fbSet("rooms_directory/" + newId, roomObj);
-      enterRoom(newId, roomObj.name, username);
-    }
-
-    async function connectVoiceToRoom(roomId) {
-      if (!zegoReady || !zg || loggedInZegoRoom === roomId) return;
-      const statusEl = document.getElementById("voice-status");
-      try {
-        if (loggedInZegoRoom) {
-          zg.logoutRoom(loggedInZegoRoom);
+      }else if(updateType==="DELETE"){
+        for(const stream of streamList){
+          zg.stopPlayingStream(stream.streamID);
+          const el=document.getElementById("audio_"+stream.streamID);
+          if(el) el.remove();
         }
-        const token = await generateZegoToken04(ZEGO_APP_ID, userId, ZEGO_SERVER_SECRET, 86400, "");
-        await zg.loginRoom(roomId, token, { userID: userId, userName: username });
-        loggedInZegoRoom = roomId;
-        statusEl.innerText = "🔊 الصوت متصل";
-        statusEl.title = "متصل بمحرك الصوت بنجاح";
-        statusEl.style.color = "#00e676";
-        if (mySeat) {
-          startPublishingAudio();
-        }
-      } catch (e) {
-        const errDetail = (e && e.code) ? ("كود: " + e.code) : (e && e.message ? e.message : String(e));
-        statusEl.innerText = "⚠️ خطأ: " + errDetail;
-        statusEl.title = errDetail;
-        statusEl.style.color = "#ff5252";
-      }
-    }
-
-    async function enterRoom(roomId, roomName, roomOwner) {
-      activeRoomId = roomId;
-      activeRoomName = roomName;
-      activeRoomOwner = roomOwner || "";
-      seatsData = {};
-      selectedTarget = null;
-      mySeat = null;
-
-      document.getElementById("lobby-screen").style.display = "none";
-      document.getElementById("room-screen").style.display = "block";
-      document.getElementById("current-room-title").innerText = roomName;
-      document.getElementById("chat-box").innerHTML = "";
-      document.getElementById("mic-controls").style.display = "none";
-      document.getElementById("voice-status").innerText = zegoReady ? "⏳ ربط الصوت..." : "⏳ تحميل محرك الصوت...";
-
-      renderSeatsAndTargets();
-      loadChat();
-      connectVoiceToRoom(roomId);
-    }
-
-    async function exitCurrentRoom() {
-      if (mySeat) await leaveMic();
-      if (zegoReady && zg && loggedInZegoRoom) {
-        zg.logoutRoom(loggedInZegoRoom);
-        loggedInZegoRoom = null;
-      }
-      activeRoomId = null;
-      activeRoomOwner = "";
-      document.getElementById("room-screen").style.display = "none";
-      document.getElementById("lobby-screen").style.display = "block";
-      loadRoomsList();
-    }
-
-    function renderSeatsAndTargets() {
-      const grid = document.getElementById("mics-grid");
-      const targetRow = document.getElementById("target-row");
-      grid.innerHTML = "";
-
-      let activeUsers = [];
-      for (let i = 1; i <= 8; i++) {
-        const occupant = seatsData["seat_" + i];
-        if (occupant && occupant.uid) {
-          activeUsers.push({ seat: i, uid: occupant.uid, uname: occupant.uname || occupant.uid });
-        }
-
-        const seatDiv = document.createElement("div");
-        seatDiv.className = "mic-seat";
-        seatDiv.onclick = () => clickSeat(i);
-
-        const circle = document.createElement("div");
-        circle.className = "mic-circle" + (occupant ? " occupied" : "") + (occupant && occupant.muted ? " muted" : "");
-        circle.innerText = occupant ? (occupant.muted ? "🔇" : "🎙️") : "➕";
-
-        const label = document.createElement("div");
-        label.className = "mic-label";
-        label.innerText = occupant ? (occupant.uname || occupant.uid) : ("مايك " + i);
-
-        seatDiv.appendChild(circle);
-        seatDiv.appendChild(label);
-        grid.appendChild(seatDiv);
-      }
-
-      if (activeUsers.length === 0) {
-        selectedTarget = null;
-        targetRow.innerHTML = '<span>إرسال إلى:</span> <span style="color:#888;">لا يوجد أحد على المايك</span>';
-      } else {
-        if (!selectedTarget || !activeUsers.some(u => u.uid === selectedTarget)) {
-          selectedTarget = activeUsers[0].uid;
-        }
-        let html = '<span>إرسال إلى:</span>';
-        activeUsers.forEach(u => {
-          const isSel = (u.uid === selectedTarget) ? " selected" : "";
-          html += `<div class="target-chip${isSel}" onclick="selectTarget('${u.uid}')">${u.uname} (مايك ${u.seat})</div>`;
-        });
-        targetRow.innerHTML = html;
-      }
-    }
-
-    function selectTarget(uid) {
-      selectedTarget = uid;
-      renderSeatsAndTargets();
-    }
-
-    async function clickSeat(seatNum) {
-      if (!activeRoomId) return;
-      const occupant = seatsData["seat_" + seatNum];
-      if (occupant && occupant.uid !== userId) {
-        const isOwner = (activeRoomOwner === username) || (activeRoomOwner === "الإدارة" && username === "admin");
-        if (isOwner) {
-          const targetName = occupant.uname || occupant.uid;
-          if (confirm(`هل تريد إنزال (${targetName}) من المايك؟`)) {
-            delete seatsData["seat_" + seatNum];
-            renderSeatsAndTargets();
-            await fbSet("rooms/" + activeRoomId + "/seats/seat_" + seatNum, null);
-            showToast(`⬇️ تم إنزال (${targetName}) من المايك.`);
-          }
-        } else {
-          showToast("⚠️ هذا المايك مشغول حالياً!");
-        }
-        return;
-      }
-      if (mySeat === seatNum) return;
-
-      if (mySeat) await fbSet("rooms/" + activeRoomId + "/seats/seat_" + mySeat, null);
-
-      mySeat = seatNum;
-      isMuted = false;
-      const seatPayload = { uid: userId, uname: username, muted: false, lastPing: Date.now() };
-      seatsData["seat_" + seatNum] = seatPayload;
-      renderSeatsAndTargets();
-      document.getElementById("mic-controls").style.display = "flex";
-      await fbSet("rooms/" + activeRoomId + "/seats/seat_" + seatNum, seatPayload);
-
-      if (loggedInZegoRoom === activeRoomId) {
-        startPublishingAudio();
-      } else {
-        connectVoiceToRoom(activeRoomId);
-      }
-    }
-
-    async function leaveMic() {
-      if (!mySeat || !activeRoomId) return;
-      const oldSeat = mySeat;
-      mySeat = null;
-      delete seatsData["seat_" + oldSeat];
-      renderSeatsAndTargets();
-      document.getElementById("mic-controls").style.display = "none";
-      await fbSet("rooms/" + activeRoomId + "/seats/seat_" + oldSeat, null);
-      stopPublishingAudio();
-    }
-
-    async function toggleMute() {
-      if (!mySeat || !activeRoomId) return;
-      isMuted = !isMuted;
-      const btn = document.getElementById("btn-mute");
-      btn.innerText = isMuted ? "🔇 المايك مكتوم" : "🎤 المايك مفتوح";
-      btn.className = isMuted ? "ctrl-btn" : "ctrl-btn active";
-      const seatPayload = { uid: userId, uname: username, muted: isMuted, lastPing: Date.now() };
-      seatsData["seat_" + mySeat] = seatPayload;
-      renderSeatsAndTargets();
-      await fbSet("rooms/" + activeRoomId + "/seats/seat_" + mySeat, seatPayload);
-      if (zg && localStream) zg.mutePublishStreamAudio(localStream, isMuted);
-    }
-
-    async function startPublishingAudio() {
-      if (!zg || !zegoReady) return;
-      try {
-        stopPublishingAudio();
-        localStream = await zg.createStream({ camera: { video: false, audio: true } });
-        zg.startPublishingStream("stream_" + userId, localStream);
-        showToast("🎙️ أنت الآن على الهواء بالصوت!");
-      } catch (e) {
-        const errDetail = (e && e.code) ? ("كود: " + e.code) : (e && e.message ? e.message : String(e));
-        showToast("⚠️ تعذر فتح المايك (" + errDetail + ")");
-      }
-    }
-
-    function stopPublishingAudio() {
-      if (zg && localStream) {
-        try {
-          zg.stopPublishingStream("stream_" + userId);
-          zg.destroyStream(localStream);
-        } catch (e) {}
-        localStream = null;
-      }
-    }
-
-    async function sendChat() {
-      if (!activeRoomId) return;
-      const input = document.getElementById("chat-input");
-      const text = input.value.trim();
-      if (!text) return;
-      input.value = "";
-      await fbPost("rooms/" + activeRoomId + "/chat", { uid: userId, uname: username, text: text, type: "normal", time: Date.now() });
-      loadChat();
-    }
-
-    async function loadChat() {
-      if (!activeRoomId) return;
-      const chatData = await fbGet("rooms/" + activeRoomId + "/chat");
-      if (!chatData) return;
-      const box = document.getElementById("chat-box");
-      const msgs = Object.values(chatData).slice(-20);
-      box.innerHTML = msgs.map(m => {
-        if (m.type === "gift") return `<div class="chat-msg gift-log">${m.text}</div>`;
-        return `<div class="chat-msg"><b style="color:#64b5f6;">${m.uname || m.uid}:</b> ${m.text}</div>`;
-      }).join("");
-      box.scrollTop = box.scrollHeight;
-    }
-
-    function playFlyingGift(icon) {
-      const el = document.getElementById("flying-gift");
-      el.innerText = icon;
-      el.style.display = "block";
-      el.style.opacity = "1";
-      el.style.transform = "translate(-50%, -50%) scale(1.3)";
-      setTimeout(() => {
-        el.style.transform = "translate(-50%, -120%) scale(1.6)";
-        el.style.opacity = "0";
-      }, 900);
-      setTimeout(() => {
-        el.style.display = "none";
-        el.style.transform = "translate(-50%, -50%) scale(0.5)";
-      }, 1500);
-    }
-
-    async function triggerGlobalBanner(msg) {
-      lastBannerTime = Date.now();
-      await fbSet("global_banner", { text: msg, time: lastBannerTime });
-      const banner = document.getElementById("global-banner");
-      banner.innerText = msg;
-      banner.style.display = "block";
-      setTimeout(() => { banner.style.display = "none"; }, 7000);
-    }
-
-    async function sendGift(giftName, icon, price) {
-      if (!activeRoomId) return;
-      if (!selectedTarget) {
-        showToast("⚠️ اصعد على مايك أولاً أو اختر شخصاً على المايك لإرسال الهدية!");
-        return;
-      }
-      if (currentCoins < price) {
-        alert("رصيدك لا يكفي! اضغط على زر (+ شحن) لشحن رصيدك.");
-        return;
-      }
-
-      let newBalance = currentCoins - price;
-      const receiverShare = Math.floor(price * 0.50);
-      const jackpotShare = Math.floor(price * 0.35);
-      const adminShare = price - receiverShare - jackpotShare;
-
-      if (selectedTarget === userId) {
-        newBalance += receiverShare;
-      } else {
-        const targetCoins = (await fbGet("users/" + selectedTarget + "/coins")) || 0;
-        await fbSet("users/" + selectedTarget + "/coins", targetCoins + receiverShare);
-      }
-
-      const chance = Math.floor(Math.random() * 1000) + 1;
-      let multiplier = 0;
-      if (chance === 1000) { multiplier = 1000; }
-      else if (chance >= 985) { multiplier = 100; }
-      else if (chance >= 700) { multiplier = 2; }
-
-      const winAmount = price * multiplier;
-      newBalance += winAmount;
-
-      updateCoinsUI(newBalance);
-      await fbSet("users/" + userId + "/coins", newBalance);
-      await updateSystemPool(jackpotShare, adminShare, winAmount);
-
-      lastGiftAnimTime = Date.now();
-      playFlyingGift(icon);
-      await fbSet("rooms/" + activeRoomId + "/last_gift", { icon: icon, time: lastGiftAnimTime });
-      await fbPost("rooms/" + activeRoomId + "/chat", {
-        type: "gift",
-        text: `${icon} قام (${username}) بإهداء ${giftName} إلى (${selectedTarget}) [+${receiverShare} 🪙]`,
-        time: Date.now()
-      });
-      loadChat();
-
-      if (multiplier > 0) {
-        showToast(`🎉 كفو! أرسلت ${giftName} وربحت ${multiplier}x (${winAmount} كوينز)!`);
-        if (multiplier >= 100) {
-          await triggerGlobalBanner(`🔥 أسطورة! اللاعب (${username}) طش ${giftName} وشال شريط ${multiplier}x بـ (${winAmount} كوينز) في ${activeRoomName}! 🔥`);
-        }
-      }
-    }
-
-    function toggleGamesModal(show) {
-      document.getElementById("games-modal").style.display = show ? "block" : "none";
-      document.getElementById("modal-coins").innerText = currentCoins;
-    }
-
-    function switchGame(gameName) {
-      ["dice", "wheel", "boxes"].forEach(g => {
-        document.getElementById("tab-" + g).className = (g === gameName) ? "game-tab active" : "game-tab";
-        document.getElementById("stage-" + g).style.display = (g === gameName) ? "flex" : "none";
-      });
-    }
-
-    function selectBet(amount) {
-      currentBet = amount;
-      [10, 50, 100].forEach(b => {
-        document.getElementById("bet-" + b).className = (b === amount) ? "bet-chip selected" : "bet-chip";
-      });
-    }
-
-    async function playDice(choice) {
-      if (isPlayingGame) return;
-      if (currentCoins < currentBet) { alert("رصيدك لا يكفي للرهان!"); return; }
-      isPlayingGame = true;
-
-      const bet = currentBet;
-      let newBalance = currentCoins - bet;
-      updateCoinsUI(newBalance);
-
-      const display = document.getElementById("dice-display");
-      const status = document.getElementById("dice-status");
-      status.innerText = "جاري رمي النرد...";
-
-      setTimeout(async () => {
-        const roll = Math.floor(Math.random() * 6) + 1;
-        const diceFaces = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
-        display.innerText = diceFaces[roll - 1] + " (" + roll + ")";
-
-        const won = (choice === "low" && roll <= 3) || (choice === "high" && roll >= 4);
-        const winAmount = won ? Math.floor(bet * 1.9) : 0;
-        newBalance += winAmount;
-
-        updateCoinsUI(newBalance);
-        await fbSet("users/" + userId + "/coins", newBalance);
-        await updateSystemPool(Math.floor(bet * 0.8), Math.floor(bet * 0.2), winAmount);
-
-        if (won) {
-          status.innerHTML = `<span style="color:#00e676; font-weight:bold;">🎉 مبروك! ربحت ${winAmount} كوينز!</span>`;
-          if (winAmount >= 500) await triggerGlobalBanner(`🎲 حظ نار! اللاعب (${username}) ربح ${winAmount} كوينز في لعبة النرد!`);
-        } else {
-          status.innerHTML = `<span style="color:#ff5252;">حظ أوفر! طلع الرقم ${roll}.</span>`;
-        }
-        isPlayingGame = false;
-      }, 600);
-    }
-
-    async function playWheel() {
-      if (isPlayingGame) return;
-      if (currentCoins < currentBet) { alert("رصيدك لا يكفي للرهان!"); return; }
-      isPlayingGame = true;
-
-      const bet = currentBet;
-      let newBalance = currentCoins - bet;
-      updateCoinsUI(newBalance);
-
-      const display = document.getElementById("wheel-display");
-      const status = document.getElementById("wheel-status");
-      status.innerText = "العجلة تدور...";
-      display.style.transform = "rotate(720deg)";
-      display.style.transition = "transform 0.8s ease-out";
-
-      setTimeout(async () => {
-        display.style.transition = "none";
-        display.style.transform = "rotate(0deg)";
-
-        const r = Math.random() * 100;
-        let mult = 0;
-        if (r < 45) mult = 0;
-        else if (r < 75) mult = 1.5;
-        else if (r < 90) mult = 2;
-        else if (r < 97) mult = 3;
-        else if (r < 99.5) mult = 5;
-        else mult = 10;
-
-        const winAmount = Math.floor(bet * mult);
-        newBalance += winAmount;
-
-        updateCoinsUI(newBalance);
-        await fbSet("users/" + userId + "/coins", newBalance);
-        await updateSystemPool(Math.floor(bet * 0.8), Math.floor(bet * 0.2), winAmount);
-
-        if (winAmount > 0) {
-          status.innerHTML = `<span style="color:#00e676; font-weight:bold;">🎡 وقفت على ${mult}x! ربحت ${winAmount} كوينز!</span>`;
-          if (winAmount >= 500) await triggerGlobalBanner(`🎡 ضربة معلم! اللاعب (${username}) ربح ${winAmount} كوينز في عجلة الحظ!`);
-        } else {
-          status.innerHTML = `<span style="color:#ff5252;">وقفت على 0x! جرب مرة ثانية.</span>`;
-        }
-        isPlayingGame = false;
-      }, 850);
-    }
-
-    async function playBoxes(chosenIndex) {
-      if (isPlayingGame) return;
-      if (currentCoins < currentBet) { alert("رصيدك لا يكفي للرهان!"); return; }
-      isPlayingGame = true;
-
-      const bet = currentBet;
-      let newBalance = currentCoins - bet;
-      updateCoinsUI(newBalance);
-
-      const status = document.getElementById("boxes-status");
-      const winningBox = Math.floor(Math.random() * 3);
-      const won = (chosenIndex === winningBox);
-      const winAmount = won ? Math.floor(bet * 2.5) : 0;
-      newBalance += winAmount;
-
-      updateCoinsUI(newBalance);
-      await fbSet("users/" + userId + "/coins", newBalance);
-      await updateSystemPool(Math.floor(bet * 0.8), Math.floor(bet * 0.2), winAmount);
-
-      if (won) {
-        status.innerHTML = `<span style="color:#00e676; font-weight:bold;">💎 فتحت صندوق الكنز وربحت ${winAmount} كوينز (2.5x)!</span>`;
-        if (winAmount >= 500) await triggerGlobalBanner(`🎁 صائد الكنوز! اللاعب (${username}) ربح ${winAmount} كوينز في لعبة الصناديق!`);
-      } else {
-        status.innerHTML = `<span style="color:#ff5252;">💨 الصندوق فارغ! الكنز كان في الصندوق رقم (${winningBox + 1}).</span>`;
-      }
-      isPlayingGame = false;
-    }
-
-    async function initZegoEngine() {
-      const s = document.createElement("script");
-      s.src = "https" + "://cdn.jsdelivr." + "net/npm/zego-express-engine-webrtc/ZegoExpressWebRTC.js";
-      s.onload = async () => {
-        const ZegoExpressEngine = window.ZegoExpressEngine;
-        zg = new ZegoExpressEngine(ZEGO_APP_ID, "wss" + "://webliveroom150699948-api.coolzcloud." + "com/ws");
-        
-        zg.on("roomStreamUpdate", async (roomID, updateType, streamList) => {
-          if (updateType === "ADD") {
-            for (const stream of streamList) {
-              const remoteStream = await zg.startPlayingStream(stream.streamID);
-              const audio = document.createElement("audio");
-              audio.id = "audio_" + stream.streamID;
-              audio.autoplay = true;
-              audio.playsInline = true;
-              audio.srcObject = remoteStream;
-              document.getElementById("remote-audios").appendChild(audio);
-              audio.play().catch(() => {});
-            }
-          } else if (updateType === "DELETE") {
-            for (const stream of streamList) {
-              zg.stopPlayingStream(stream.streamID);
-              const el = document.getElementById("audio_" + stream.streamID);
-              if (el) el.remove();
-            }
-          }
-        });
-
-        zegoReady = true;
-        if (activeRoomId) {
-          connectVoiceToRoom(activeRoomId);
-        }
-      };
-      document.head.appendChild(s);
-    }
-
-    async function initAppShell() {
-      if (appStarted) return;
-      appStarted = true;
-
-      document.getElementById("user-id").innerText = userId;
-      document.getElementById("user-name-display").innerText = username;
-      document.getElementById("lobby-screen").style.display = "block";
-
-      const userData = await fbGet("users/" + userId);
-      updateCoinsUI((userData && typeof userData.coins === "number") ? userData.coins : 100);
-
-      loadRoomsList();
-      initZegoEngine();
-
-      setInterval(async () => {
-        try {
-          const c = await fbGet("users/" + userId + "/coins");
-          if (typeof c === "number" && c !== currentCoins && !isPlayingGame) {
-            updateCoinsUI(c);
-          }
-
-          if (activeRoomId) {
-            const now = Date.now();
-            if (mySeat) {
-              await fbSet("rooms/" + activeRoomId + "/seats/seat_" + mySeat + "/lastPing", now);
-            }
-
-            const sData = (await fbGet("rooms/" + activeRoomId + "/seats")) || {};
-
-            for (let i = 1; i <= 8; i++) {
-              const occ = sData["seat_" + i];
-              if (occ && occ.uid && occ.uid !== userId && occ.lastPing && (now - occ.lastPing > 15000)) {
-                delete sData["seat_" + i];
-                await fbSet("rooms/" + activeRoomId + "/seats/seat_" + i, null);
-              }
-            }
-
-            if (mySeat && (!sData["seat_" + mySeat] || sData["seat_" + mySeat].uid !== userId)) {
-              mySeat = null;
-              document.getElementById("mic-controls").style.display = "none";
-              stopPublishingAudio();
-              showToast("⬇️ تم إنزالك من المايك.");
-            }
-
-            seatsData = sData;
-            renderSeatsAndTargets();
-            loadChat();
-
-            const gAnim = await fbGet("rooms/" + activeRoomId + "/last_gift");
-            if (gAnim && gAnim.time && gAnim.time !== lastGiftAnimTime && (Date.now() - gAnim.time < 5000)) {
-              lastGiftAnimTime = gAnim.time;
-              playFlyingGift(gAnim.icon);
-            }
-          } else {
-            loadRoomsList();
-          }
-
-          const b = await fbGet("global_banner");
-          if (b && b.time && b.time !== lastBannerTime && (Date.now() - b.time < 10000)) {
-            lastBannerTime = b.time;
-            const banner = document.getElementById("global-banner");
-            banner.innerText = b.text;
-            banner.style.display = "block";
-            setTimeout(() => { banner.style.display = "none"; }, 7000);
-          }
-        } catch (e) {}
-      }, 2000);
-    }
-
-    function showToast(msg) {
-      const toast = document.getElementById("win-toast");
-      toast.innerText = msg;
-      toast.style.display = "block";
-      setTimeout(() => { toast.style.display = "none"; }, 3500);
-    }
-
-    function manualCharge() {
-      const text = encodeURIComponent(`مرحباً، أرغب بشحن كوينز في تطبيق Dola VoiceChat.\nالاسم: ${username}\nرقم حسابي (ID): ${userId}`);
-      window.open("https" + "://wa." + "me/963945453305?text=" + text, "_blank");
-    }
-
-    window.addEventListener("beforeunload", () => {
-      if (mySeat && activeRoomId) {
-        navigator.sendBeacon(DB_BASE + "/rooms/" + activeRoomId + "/seats/seat_" + mySeat + ".json", "null");
       }
     });
+    zegoReady=true;
+    if(activeRoomId) connectVoiceToRoom(activeRoomId);
+  };
+  document.head.appendChild(s);
+}
 
-    if (userId && username) {
-      document.getElementById("login-screen").style.display = "none";
-      initAppShell();
-    }
-  </script>
+async function initAppShell(){
+  if(appStarted) return;
+  appStarted=true;
+  document.getElementById("user-id").innerText=userId;
+  document.getElementById("user-name-display").innerText=username;
+  document.getElementById("lobby-screen").style.display="block";
+
+  const userData=(await fbGet("users/"+userId))||{};
+  updateCoinsUI(typeof userData.coins==="number"?userData.coins:100);
+  currentXP=typeof userData.xp==="number"?userData.xp:0;
+  currentAvatar=userData.avatar||"😎";
+  updateProfileUI();
+
+  loadRoomsList();
+  initZegoEngine();
+
+  setInterval(async()=>{
+    try{
+      const c=await fbGet("users/"+userId+"/coins");
+      if(typeof c==="number"&&c!==currentCoins&&!isPlayingGame) updateCoinsUI(c);
+      if(activeRoomId){
+        const now=Date.now();
+        if(mySeat) await fbSet("rooms/"+activeRoomId+"/seats/seat_"+mySeat+"/lastPing",now);
+        const sData=(await fbGet("rooms/"+activeRoomId+"/seats"))||{};
+        for(let i=1;i<=8;i++){
+          const occ=sData["seat_"+i];
+          if(occ&&occ.uid&&occ.uid!==userId&&occ.lastPing&&(now-occ.lastPing>15000)){
+            delete sData["seat_"+i];
+            await fbSet("rooms/"+activeRoomId+"/seats/seat_"+i,null);
+          }
+        }
+        if(mySeat&&(!sData["seat_"+mySeat]||sData["seat_"+mySeat].uid!==userId)){
+          mySeat=null;
+          document.getElementById("mic-controls").style.display="none";
+          stopPublishingAudio();
+          showToast("⬇️ تم إنزالك من المايك.");
+        }
+        seatsData=sData;
+        renderSeatsAndTargets();
+        loadChat();
+        const gAnim=await fbGet("rooms/"+activeRoomId+"/last_gift");
+        if(gAnim&&gAnim.time&&gAnim.time!==lastGiftAnimTime&&(Date.now()-gAnim.time<5000)){
+          lastGiftAnimTime=gAnim.time;
+          playFlyingGift(gAnim.icon);
+        }
+      }else loadRoomsList();
+
+      const b=await fbGet("global_banner");
+      if(b&&b.time&&b.time!==lastBannerTime&&(Date.now()-b.time<10000)){
+        lastBannerTime=b.time;
+        const banner=document.getElementById("global-banner");
+        banner.innerText=b.text;
+        banner.style.display="block";
+        setTimeout(()=>{banner.style.display="none";},7000);
+      }
+    }catch(e){}
+  },2000);
+}
+
+function showToast(msg){
+  const toast=document.getElementById("win-toast");
+  toast.innerText=msg;
+  toast.style.display="block";
+  setTimeout(()=>{toast.style.display="none";},3500);
+}
+
+function manualCharge(){
+  const text=encodeURIComponent(`مرحباً، أرغب بشحن كوينز في تطبيق Dola VoiceChat.
+الاسم: ${username}
+رقم حسابي (ID): ${userId}`);
+  window.open("https"+"://wa."+"me/963945453305?text="+text,"_blank");
+}
+
+window.addEventListener("beforeunload",()=>{
+  if(mySeat&&activeRoomId) navigator.sendBeacon(DB_BASE+"/rooms/"+activeRoomId+"/seats/seat_"+mySeat+".json","null");
+});
+
+if(userId&&username){
+  document.getElementById("login-screen").style.display="none";
+  initAppShell();
+}
+</script>
 </body>
 </html>
