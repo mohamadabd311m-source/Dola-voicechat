@@ -47,11 +47,13 @@
       gap: 5px;
       margin: 6px 0 8px 0;
       padding: 4px;
-      background: rgba(14, 14, 28, 0.92);
+      background: rgba(14, 14, 28, 0.94);
       border: 1px solid #35355e;
       border-radius: 12px;
       width: 100%;
       box-sizing: border-box;
+      position: relative;
+      z-index: 10;
     }
     .qty-pill-btn {
       flex: 1;
@@ -74,11 +76,37 @@
       box-shadow: 0 0 8px rgba(255, 215, 0, 0.45);
     }
 
-    #dola-combo-btn {
+    #dola-combo-wrap {
       position: fixed;
       bottom: 85px;
       left: 50%;
       transform: translateX(-50%);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      z-index: 2147483645 !important;
+      transition: bottom 0.2s ease-out;
+    }
+    #dola-combo-wrap.above-drawer {
+      bottom: 295px !important;
+    }
+    #dola-combo-coins-pill {
+      background: rgba(15, 15, 30, 0.55);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1px solid rgba(255, 215, 0, 0.45);
+      color: #ffd700;
+      font-size: 12px;
+      font-weight: bold;
+      padding: 3px 12px;
+      border-radius: 20px;
+      text-shadow: 0 1px 4px #000;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    #dola-combo-btn {
+      position: relative;
       width: 78px;
       height: 78px;
       border-radius: 50%;
@@ -87,21 +115,20 @@
       box-shadow: 0 0 25px rgba(255, 152, 0, 0.9), inset 0 0 12px rgba(255, 255, 255, 0.6);
       color: #fff;
       font-weight: bold;
-      display: none;
+      display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      z-index: 2147483645 !important;
       cursor: pointer;
       user-select: none;
       animation: comboPulse 0.8s infinite alternate;
     }
     #dola-combo-btn:active {
-      transform: translateX(-50%) scale(0.9);
+      transform: scale(0.9);
     }
     @keyframes comboPulse {
-      from { transform: translateX(-50%) scale(1); box-shadow: 0 0 15px #ff9800; }
-      to { transform: translateX(-50%) scale(1.07); box-shadow: 0 0 30px #ff0055; }
+      from { transform: scale(1); box-shadow: 0 0 15px #ff9800; }
+      to { transform: scale(1.07); box-shadow: 0 0 30px #ff0055; }
     }
     .combo-ring {
       position: absolute;
@@ -114,9 +141,9 @@
     .flying-gift-item {
       position: fixed;
       font-size: 38px;
-      z-index: 2147483646 !important;
+      z-index: 2147483647 !important;
       pointer-events: none;
-      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.7));
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.75));
       transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.85s ease-in;
     }
 
@@ -132,7 +159,7 @@
       border-radius: 25px;
       font-size: 13px;
       font-weight: bold;
-      z-index: 2147483644 !important;
+      z-index: 2147483646 !important;
       display: none;
       box-shadow: 0 5px 20px rgba(255, 0, 85, 0.6);
       white-space: nowrap;
@@ -145,17 +172,21 @@
   `;
   document.head.appendChild(style);
 
-  let comboBtn = document.getElementById("dola-combo-btn");
-  if (!comboBtn) {
-    comboBtn = document.createElement("div");
-    comboBtn.id = "dola-combo-btn";
-    comboBtn.innerHTML = `
-      <div class="combo-ring"></div>
-      <span style="font-size:15px;text-shadow:0 2px 4px #000;">كومبو</span>
-      <span id="combo-count-txt" style="font-size:13px;color:#fff;text-shadow:0 2px 4px #000;">x1</span>
+  let comboWrap = document.getElementById("dola-combo-wrap");
+  if (!comboWrap) {
+    comboWrap = document.createElement("div");
+    comboWrap.id = "dola-combo-wrap";
+    comboWrap.innerHTML = `
+      <div id="dola-combo-coins-pill">🪙 0</div>
+      <div id="dola-combo-btn">
+        <div class="combo-ring"></div>
+        <span style="font-size:15px;text-shadow:0 2px 4px #000;">كومبو</span>
+        <span id="combo-count-txt" style="font-size:12px;color:#fff;text-shadow:0 2px 4px #000;">x1</span>
+      </div>
     `;
-    document.body.appendChild(comboBtn);
+    document.body.appendChild(comboWrap);
   }
+  const comboBtn = document.getElementById("dola-combo-btn");
 
   let comboBanner = document.getElementById("combo-float-banner");
   if (!comboBanner) {
@@ -164,11 +195,29 @@
     document.body.appendChild(comboBanner);
   }
 
+  function syncComboPositionAndCoins(coinsVal) {
+    if (typeof coinsVal === "number") {
+      const pill = document.getElementById("dola-combo-coins-pill");
+      if (pill) pill.innerText = `🪙 ${coinsVal.toLocaleString()}`;
+    } else {
+      const balEl = document.getElementById("user-coins") || document.getElementById("drawer-coins-val");
+      const pill = document.getElementById("dola-combo-coins-pill");
+      if (balEl && pill) {
+        const digits = balEl.innerText.replace(/[^\d]/g, "");
+        if (digits) pill.innerText = `🪙 ${Number(digits).toLocaleString()}`;
+      }
+    }
+    const drawer = document.getElementById("dola-gifts-drawer");
+    const isDrawerVisible = drawer && (drawer.classList.contains("drawer-open") || drawer.style.display === "block");
+    if (isDrawerVisible) {
+      comboWrap.classList.add("above-drawer");
+    } else {
+      comboWrap.classList.remove("above-drawer");
+    }
+  }
+
   function ensureQtyBar() {
     if (document.getElementById("dola-qty-bar")) return;
-    const targetBar = document.getElementById("target-bar");
-    const giftGrid = document.querySelector(".gift-grid");
-    const giftPanel = document.querySelector(".gift-panel") || document.getElementById("dola-gifts-drawer");
 
     const qtyBar = document.createElement("div");
     qtyBar.id = "dola-qty-bar";
@@ -180,12 +229,16 @@
       <div class="qty-pill-btn" id="qty-custom-btn" data-qty="custom" onclick="promptCustomGiftQty()">✏️</div>
     `;
 
-    if (giftGrid && giftGrid.parentNode) {
-      giftGrid.parentNode.insertBefore(qtyBar, giftGrid);
-    } else if (targetBar && targetBar.parentNode) {
-      targetBar.parentNode.insertBefore(qtyBar, targetBar.nextSibling);
-    } else if (giftPanel) {
-      giftPanel.appendChild(qtyBar);
+    const firstGiftBtn = document.querySelector("[onclick*='sendGift(']");
+    if (firstGiftBtn && firstGiftBtn.parentElement && firstGiftBtn.parentElement.parentElement) {
+      const giftsContainer = firstGiftBtn.parentElement;
+      giftsContainer.parentElement.insertBefore(qtyBar, giftsContainer);
+      return;
+    }
+
+    const targetBar = document.getElementById("target-bar");
+    if (targetBar && targetBar.parentElement) {
+      targetBar.parentElement.insertBefore(qtyBar, targetBar.nextSibling);
     }
   }
 
@@ -318,18 +371,19 @@
     if (origSelectTarget) origSelectTarget(uid);
   };
 
-  function activateCombo(payload) {
+  function activateCombo(payload, currentCoins) {
     lastComboPayload = payload;
     comboCount++;
     const txtEl = document.getElementById("combo-count-txt");
     if (txtEl) {
       txtEl.innerText = payload.qty > 1 ? `x${comboCount} (×${payload.qty})` : `x${comboCount}`;
     }
-    comboBtn.style.display = "flex";
+    syncComboPositionAndCoins(currentCoins);
+    comboWrap.style.display = "flex";
 
     clearTimeout(comboTimer);
     comboTimer = setTimeout(() => {
-      comboBtn.style.display = "none";
+      comboWrap.style.display = "none";
       comboCount = 0;
       lastComboPayload = null;
     }, 4500);
@@ -368,7 +422,7 @@
     const totalCost = price * currentQty * targets.length;
     const userObj = await fbGet("users/" + userId);
     if (!userObj || (userObj.coins || 0) < totalCost) {
-      comboBtn.style.display = "none";
+      comboWrap.style.display = "none";
       return alert(`❌ رصيدك لا يكفي! التكلفة الإجمالية: ${totalCost.toLocaleString()} كوينز`);
     }
 
@@ -413,7 +467,7 @@
     }
     renderSeatsAndTargets();
 
-    activateCombo({ giftName, icon, price, qty: currentQty });
+    activateCombo({ giftName, icon, price, qty: currentQty }, newCoins);
 
     const comboText = comboCount > 1 ? ` [كومبو x${comboCount} 🔥]` : "";
     const qtyLabel = currentQty > 1 ? ` ${currentQty}x` : "";
@@ -438,9 +492,11 @@
 
   setInterval(async () => {
     ensureQtyBar();
+    syncComboPositionAndCoins();
+
     if (!activeRoomId) {
       seatHearts = {};
-      comboBtn.style.display = "none";
+      comboWrap.style.display = "none";
       return;
     }
     const remoteHearts = await fbGet(`rooms/${activeRoomId}/hearts`);
@@ -474,5 +530,5 @@
         }
       }
     }
-  }, 1500);
+  }, 600);
 })();
