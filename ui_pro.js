@@ -1,4 +1,4 @@
-// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v7)
+// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v8 - Centered Combo HUD)
 (function() {
   let currentLobbyTab = "rooms";
 
@@ -228,24 +228,30 @@
       max-height: 39vh !important;
     }
 
-    /* Keep Combo button floating clearly ABOVE the open gifts drawer */
+    /* Center Combo button horizontally for effortless thumb reach */
     body.dola-pro-ui #dola-combo-btn {
+      left: 50% !important;
+      right: auto !important;
+      transform: translateX(-50%) !important;
       bottom: 74px !important;
-      left: 16px !important;
       z-index: 2147483645 !important;
-      transition: bottom 0.2s ease-out;
+      transition: bottom 0.2s ease-out, transform 0.1s ease-out;
+    }
+    body.dola-pro-ui #dola-combo-btn:active {
+      transform: translateX(-50%) scale(0.9) !important;
     }
     body.dola-pro-ui.gifts-open #dola-combo-btn {
       bottom: 262px !important;
     }
 
-    /* Transparent floating live coins HUD right above Combo button */
+    /* Transparent floating live coins HUD centered directly above Combo button */
     #combo-live-coins {
       display: none;
       position: fixed;
-      left: 16px;
+      left: 50%;
+      transform: translateX(-50%);
       bottom: 148px;
-      min-width: 68px;
+      min-width: 74px;
       text-align: center;
       background: rgba(15, 15, 28, 0.35);
       backdrop-filter: blur(3px);
@@ -254,7 +260,7 @@
       color: #ffd700;
       font-size: 12px;
       font-weight: bold;
-      padding: 3px 8px;
+      padding: 3px 10px;
       border-radius: 12px;
       z-index: 2147483646;
       pointer-events: none;
@@ -441,7 +447,7 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Sync UI state continuously (every 150ms for instant live coin updates during combo)
+  // Sync UI state continuously
   setInterval(() => {
     try {
       const isLoggedIn = (typeof userId !== "undefined" && !!userId);
@@ -472,7 +478,6 @@
         lobbyNav.style.display = "none";
         roomNav.style.display = "flex";
 
-        // Show transparent coin counter ONLY while Combo button is visible on screen
         const comboBtnEl = document.getElementById("dola-combo-btn");
         const isComboVisible = comboBtnEl && comboBtnEl.style.display === "flex";
         comboCoinsHud.style.display = isComboVisible ? "block" : "none";
