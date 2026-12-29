@@ -40,7 +40,7 @@
       background-size: cover;
       background-position: center center;
       background-repeat: no-repeat;
-      z-index: -1 !important;
+      z-index: 0 !important;
       pointer-events: none;
     }
     #dola-room-wallpaper::after {
@@ -51,15 +51,9 @@
     }
 
     html.has-room-wallpaper,
-    body.has-room-wallpaper,
-    body.has-room-wallpaper .container,
-    body.has-room-wallpaper #room-section,
-    body.has-room-wallpaper #room-section .card,
-    body.has-room-wallpaper .card {
+    body.has-room-wallpaper {
       background: transparent !important;
       background-color: transparent !important;
-      box-shadow: none !important;
-      border-color: transparent !important;
     }
     body.has-room-wallpaper #chat-box {
       background: transparent !important;
@@ -293,6 +287,33 @@
     document.body.insertBefore(wallDiv, document.body.firstChild);
   }
 
+  // Automatically walk up from #mics-grid to body and make every wrapper transparent & above wallpaper
+  function syncAncestorTransparency(makeTransparent) {
+    const anchor = document.getElementById("mics-grid") || document.getElementById("room-section");
+    if (!anchor) return;
+    let el = anchor.parentElement;
+    while (el && el !== document.body && el !== document.documentElement) {
+      if (makeTransparent) {
+        el.style.setProperty("background", "transparent", "important");
+        el.style.setProperty("background-color", "transparent", "important");
+        el.style.setProperty("box-shadow", "none", "important");
+        el.style.setProperty("border-color", "transparent", "important");
+        if (el.parentElement === document.body) {
+          el.style.setProperty("position", "relative", "important");
+          el.style.setProperty("z-index", "5", "important");
+        }
+      } else {
+        el.style.removeProperty("background");
+        el.style.removeProperty("background-color");
+        el.style.removeProperty("box-shadow");
+        el.style.removeProperty("border-color");
+        el.style.removeProperty("position");
+        el.style.removeProperty("z-index");
+      }
+      el = el.parentElement;
+    }
+  }
+
   const adminDrawer = document.createElement("div");
   adminDrawer.id = "dola-admin-drawer";
   adminDrawer.innerHTML = `
@@ -360,6 +381,7 @@
       wallDiv.style.backgroundImage = "none";
       document.documentElement.classList.remove("has-room-wallpaper");
       document.body.classList.remove("has-room-wallpaper");
+      syncAncestorTransparency(false);
       return;
     }
     currentAppliedBg = bgVal;
@@ -375,6 +397,7 @@
     wallDiv.style.display = "block";
     document.documentElement.classList.add("has-room-wallpaper");
     document.body.classList.add("has-room-wallpaper");
+    syncAncestorTransparency(true);
   }
 
   window.openRoomWallpaperModal = function() {
@@ -765,6 +788,8 @@
       const remoteBg = (await fbGet("rooms/" + activeRoomId + "/wallpaper")) || "";
       if (remoteBg !== currentAppliedBg) {
         applyWallpaperVisual(remoteBg);
+      } else if (currentAppliedBg) {
+        syncAncestorTransparency(true);
       }
 
       const latestLocks = (await fbGet("rooms/" + activeRoomId + "/locks")) || {};
