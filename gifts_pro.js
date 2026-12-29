@@ -118,7 +118,7 @@
       white-space: nowrap;
       pointer-events: none;
     }
-    #dola-combo-btn {
+    #dola-pro-combo-circle {
       position: relative !important;
       inset: auto !important;
       transform: none !important;
@@ -138,7 +138,7 @@
       user-select: none;
       animation: comboPulse 0.8s infinite alternate;
     }
-    #dola-combo-btn:active {
+    #dola-pro-combo-circle:active {
       transform: scale(0.9) !important;
     }
     @keyframes comboPulse {
@@ -193,7 +193,7 @@
     comboWrap.id = "dola-combo-wrap";
     comboWrap.innerHTML = `
       <div id="dola-combo-coins-pill">🪙 0</div>
-      <div id="dola-combo-btn">
+      <div id="dola-pro-combo-circle">
         <div class="combo-ring"></div>
         <span style="font-size:15px;text-shadow:0 2px 4px #000;">كومبو</span>
         <span id="combo-count-txt" style="font-size:12px;color:#fff;text-shadow:0 2px 4px #000;">x1</span>
@@ -201,7 +201,7 @@
     `;
     document.body.appendChild(comboWrap);
   }
-  const comboBtn = document.getElementById("dola-combo-btn");
+  const comboBtn = document.getElementById("dola-pro-combo-circle");
 
   let comboBanner = document.getElementById("combo-float-banner");
   if (!comboBanner) {
@@ -243,7 +243,6 @@
   }
 
   function syncComboPositionAndCoins(coinsVal) {
-    // Remove any duplicate floating coin pill left over by older scripts
     document.querySelectorAll("div, span").forEach(el => {
       if (el.id !== "dola-combo-coins-pill" && el.id !== "drawer-coins-val" && el.id !== "user-coins") {
         const st = window.getComputedStyle(el);
