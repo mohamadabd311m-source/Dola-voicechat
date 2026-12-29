@@ -1,5 +1,5 @@
 (function(){
-  const modules = ["vip.js", "effects.js", "games.js"];
+  const modules = ["vip.js", "effects.js", "games.js", "voice_fix.js"];
   const v = Date.now();
   modules.forEach(src => {
     const s = document.createElement("script");
