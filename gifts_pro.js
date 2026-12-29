@@ -1,4 +1,4 @@
-// Dola VoiceChat - Pro Gifts (0ms Instant Combo, Single-Line Live Chat Update, Safe Background Queue, 50% Receiver Payout)
+// Dola VoiceChat - Pro Gifts (0ms Instant Combo, Clean Single-Line Chat Update, No UI Flicker, 50% Receiver Payout)
 (function() {
   let seatHearts = {};
   let prevSeatOccupants = {};
@@ -8,9 +8,9 @@
   let comboTimer = null;
   let lastComboPayload = null;
   let activeComboMsgKey = null;
+  let chatUpdateDebounceTimer = null;
   let lastSeenAnimStamp = "";
 
-  // Instant local cache synced with Firebase
   let liveCoins = null;
   let liveXp = null;
   let pendingQueueCount = 0;
@@ -234,8 +234,6 @@
       liveCoins = coinsVal;
       const pill = document.getElementById("dola-combo-coins-pill");
       if (pill) pill.innerText = `🪙 ${coinsVal.toLocaleString()}`;
-      const drawerBal = document.getElementById("drawer-coins-val");
-      if (drawerBal) drawerBal.innerText = `🪙 رصيدك: ${coinsVal.toLocaleString()}`;
       if (typeof updateBalanceUI === "function") {
         updateBalanceUI(coinsVal, typeof xpVal === "number" ? xpVal : (liveXp || 0));
       }
@@ -243,7 +241,7 @@
   }
 
   function readCurrentCoinsFromDOM() {
-    const balEl = document.getElementById("drawer-coins-val") || document.getElementById("user-coins");
+    const balEl = document.getElementById("user-coins") || document.getElementById("drawer-coins-val");
     if (balEl) {
       const digits = balEl.innerText.replace(/[^\d]/g, "");
       if (digits) return Number(digits);
@@ -284,15 +282,6 @@
   }
 
   function syncComboPositionAndCoins(coinsVal) {
-    document.querySelectorAll("div, span").forEach(el => {
-      if (el.id !== "dola-combo-coins-pill" && el.id !== "drawer-coins-val" && el.id !== "user-coins") {
-        const st = window.getComputedStyle(el);
-        if (st.position === "fixed" && /^\s*[\d,]+\s*🪙\s*$/.test(el.innerText || "")) {
-          el.style.display = "none";
-        }
-      }
-    });
-
     const effectiveCoins = (typeof coinsVal === "number")
       ? coinsVal
       : (typeof liveCoins === "number" ? liveCoins : readCurrentCoinsFromDOM());
@@ -300,8 +289,6 @@
     if (typeof effectiveCoins === "number") {
       const pill = document.getElementById("dola-combo-coins-pill");
       if (pill) pill.innerText = `🪙 ${effectiveCoins.toLocaleString()}`;
-      const drawerBal = document.getElementById("drawer-coins-val");
-      if (drawerBal) drawerBal.innerText = `🪙 رصيدك: ${effectiveCoins.toLocaleString()}`;
     }
 
     if (isGiftsDrawerCurrentlyOpen()) {
@@ -577,14 +564,16 @@
       return alert(`❌ رصيدك لا يكفي! التكلفة الإجمالية: ${totalCost.toLocaleString()} كوينز`);
     }
 
+    // Continue the same combo chain whether user taps the floating combo button OR taps the same gift card repeatedly
     const targetSig = targets.map(t => t.uid).join(",");
-    const isSameComboChain = fromCombo &&
+    const isSameComboChain = activeComboMsgKey &&
+      comboCount > 0 &&
       lastComboPayload &&
       lastComboPayload.giftName === giftName &&
       lastComboPayload.qty === currentQty &&
       lastComboPayload.targetSig === targetSig;
 
-    if (!isSameComboChain || !activeComboMsgKey) {
+    if (!isSameComboChain) {
       comboCount = 0;
       activeComboMsgKey = "combo_" + userId + "_" + Date.now();
     }
@@ -622,10 +611,30 @@
       if (typeof window.playDolaSound === "function") window.playDolaSound("win");
     }
 
-    // 2. SAFE SEQUENTIAL BACKGROUND SYNC QUEUE
     const roomSnapshot = activeRoomId;
     const targetsSnapshot = targets.map(t => ({ ...t }));
+    const chatPayload = {
+      type: "gift",
+      text: chatLineText,
+      giftAnim: { icon, seats: targetsSnapshot.map(t => t.seat), qty: currentQty, sender: username, combo: currentComboNum },
+      time: Date.now()
+    };
 
+    // Write x1 immediately, and debounce rapid combo updates so only the latest count overwrites the exact same row
+    if (currentComboNum === 1) {
+      fbSet(`rooms/${roomSnapshot}/chat/${msgKeyForThisChain}`, chatPayload)
+        .then(() => { if (typeof loadChat === "function") loadChat(); })
+        .catch(() => {});
+    } else {
+      clearTimeout(chatUpdateDebounceTimer);
+      chatUpdateDebounceTimer = setTimeout(() => {
+        fbSet(`rooms/${roomSnapshot}/chat/${msgKeyForThisChain}`, chatPayload)
+          .then(() => { if (typeof loadChat === "function") loadChat(); })
+          .catch(() => {});
+      }, 280);
+    }
+
+    // 2. SAFE SEQUENTIAL BACKGROUND FINANCIAL & HEARTS SYNC
     enqueueSync(async () => {
       try {
         const [userObj, adminRaw] = await Promise.all([
@@ -679,22 +688,13 @@
         const finalDbCoins = Math.max(0, dbCoins - totalCost + selfReceiverGain + winCoins);
         const finalDbXp = dbXp + totalCost;
 
-        // Deterministic key per combo chain: updates the EXACT same chat row in place
-        const chatPayload = {
-          type: "gift",
-          text: chatLineText,
-          giftAnim: { icon, seats: targetsSnapshot.map(t => t.seat), qty: currentQty, sender: username, combo: currentComboNum },
-          time: Date.now()
-        };
-
         await Promise.all([
           fbSet("users/" + userId + "/coins", finalDbCoins),
           fbSet("users/" + userId + "/xp", finalDbXp),
           fbSet("admin/houseProfit", (adminData.houseProfit || 0) + houseShare),
           fbSet("admin/prizePool", Math.max(0, pool)),
           ...receiverUpdates,
-          ...targetsSnapshot.map(t => fbSet(`rooms/${roomSnapshot}/hearts/${t.uid}`, seatHearts[t.uid] || singleTargetCost)),
-          fbSet(`rooms/${roomSnapshot}/chat/${msgKeyForThisChain}`, chatPayload)
+          ...targetsSnapshot.map(t => fbSet(`rooms/${roomSnapshot}/hearts/${t.uid}`, seatHearts[t.uid] || singleTargetCost))
         ]);
 
         lastFirebaseSyncTime = Date.now();
@@ -705,9 +705,8 @@
           if (effectiveStripMult >= 50 || winCoins >= 500) {
             if (typeof triggerGlobalBanner === "function") triggerGlobalBanner(winMsg);
           }
+          if (typeof loadChat === "function") loadChat();
         }
-
-        if (typeof loadChat === "function") loadChat();
       } catch (err) {}
     });
   };
