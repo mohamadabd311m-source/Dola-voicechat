@@ -1,4 +1,4 @@
-// Dola VoiceChat - Pro Gifts (0ms Instant Combo, Live Chat Row Update, Safe Background Queue, 50% Receiver Payout)
+// Dola VoiceChat - Pro Gifts (0ms Instant Combo, Single-Line Live Chat Update, Safe Background Queue, 50% Receiver Payout)
 (function() {
   let seatHearts = {};
   let prevSeatOccupants = {};
@@ -8,11 +8,12 @@
   let comboTimer = null;
   let lastComboPayload = null;
   let activeComboMsgKey = null;
-  let lastSeenGiftId = null;
+  let lastSeenAnimStamp = "";
 
   // Instant local cache synced with Firebase
   let liveCoins = null;
   let liveXp = null;
+  let pendingQueueCount = 0;
   let syncQueue = Promise.resolve();
   let lastFirebaseSyncTime = 0;
 
@@ -218,7 +219,13 @@
   }
 
   function enqueueSync(taskFn) {
-    syncQueue = syncQueue.then(taskFn).catch(() => {});
+    pendingQueueCount++;
+    syncQueue = syncQueue
+      .then(taskFn)
+      .catch(() => {})
+      .finally(() => {
+        pendingQueueCount = Math.max(0, pendingQueueCount - 1);
+      });
     return syncQueue;
   }
 
@@ -286,16 +293,15 @@
       }
     });
 
-    const pill = document.getElementById("dola-combo-coins-pill");
-    if (pill) {
-      if (typeof coinsVal === "number") {
-        pill.innerText = `🪙 ${coinsVal.toLocaleString()}`;
-      } else if (typeof liveCoins === "number") {
-        pill.innerText = `🪙 ${liveCoins.toLocaleString()}`;
-      } else {
-        const domCoins = readCurrentCoinsFromDOM();
-        if (domCoins !== null) pill.innerText = `🪙 ${domCoins.toLocaleString()}`;
-      }
+    const effectiveCoins = (typeof coinsVal === "number")
+      ? coinsVal
+      : (typeof liveCoins === "number" ? liveCoins : readCurrentCoinsFromDOM());
+
+    if (typeof effectiveCoins === "number") {
+      const pill = document.getElementById("dola-combo-coins-pill");
+      if (pill) pill.innerText = `🪙 ${effectiveCoins.toLocaleString()}`;
+      const drawerBal = document.getElementById("drawer-coins-val");
+      if (drawerBal) drawerBal.innerText = `🪙 رصيدك: ${effectiveCoins.toLocaleString()}`;
     }
 
     if (isGiftsDrawerCurrentlyOpen()) {
@@ -553,7 +559,6 @@
       targets.push({ seat: tSeat, uid: selectedTarget, uname: tName });
     }
 
-    // Ensure initial local coin cache is populated before instant deduction
     if (liveCoins === null) {
       const domVal = readCurrentCoinsFromDOM();
       if (domVal !== null) {
@@ -572,7 +577,6 @@
       return alert(`❌ رصيدك لا يكفي! التكلفة الإجمالية: ${totalCost.toLocaleString()} كوينز`);
     }
 
-    // Reset combo chain if not triggered from combo button or target/gift changed
     const targetSig = targets.map(t => t.uid).join(",");
     const isSameComboChain = fromCombo &&
       lastComboPayload &&
@@ -580,9 +584,9 @@
       lastComboPayload.qty === currentQty &&
       lastComboPayload.targetSig === targetSig;
 
-    if (!isSameComboChain) {
+    if (!isSameComboChain || !activeComboMsgKey) {
       comboCount = 0;
-      activeComboMsgKey = null;
+      activeComboMsgKey = "combo_" + userId + "_" + Date.now();
     }
 
     // 1. INSTANT LOCAL EXECUTION (0ms delay)
@@ -604,13 +608,12 @@
     activateCombo({ giftName, icon, price, qty: currentQty, targetSig }, liveCoins);
 
     const currentComboNum = comboCount;
-    const isFirstInChain = (currentComboNum === 1);
+    const msgKeyForThisChain = activeComboMsgKey;
     const comboText = currentComboNum > 1 ? ` [كومبو x${currentComboNum} 🔥]` : "";
     const qtyLabel = currentQty > 1 ? ` ${currentQty}x` : "";
     const targetNames = targets.length > 1 ? `الجميع (${targets.length} على المايك)` : targets[0].uname;
     const chatLineText = `${icon} قام (${username}) بإهداء${qtyLabel} ${giftName} إلى (${targetNames})${comboText}`;
 
-    // Trigger big combo banner & sound locally at x10, x20, x30...
     if (currentComboNum >= 10 && currentComboNum % 10 === 0) {
       comboBanner.innerText = `🔥 ${username} فجّر الغرفة بكومبو x${currentComboNum}!`;
       comboBanner.style.display = "block";
@@ -676,21 +679,13 @@
         const finalDbCoins = Math.max(0, dbCoins - totalCost + selfReceiverGain + winCoins);
         const finalDbXp = dbXp + totalCost;
 
+        // Deterministic key per combo chain: updates the EXACT same chat row in place
         const chatPayload = {
           type: "gift",
           text: chatLineText,
           giftAnim: { icon, seats: targetsSnapshot.map(t => t.seat), qty: currentQty, sender: username, combo: currentComboNum },
           time: Date.now()
         };
-
-        let chatPromise;
-        if (isFirstInChain || !activeComboMsgKey) {
-          chatPromise = fbPost(`rooms/${roomSnapshot}/chat`, chatPayload).then(res => {
-            if (res && res.name) activeComboMsgKey = res.name;
-          });
-        } else {
-          chatPromise = fbSet(`rooms/${roomSnapshot}/chat/${activeComboMsgKey}`, chatPayload);
-        }
 
         await Promise.all([
           fbSet("users/" + userId + "/coins", finalDbCoins),
@@ -699,7 +694,7 @@
           fbSet("admin/prizePool", Math.max(0, pool)),
           ...receiverUpdates,
           ...targetsSnapshot.map(t => fbSet(`rooms/${roomSnapshot}/hearts/${t.uid}`, seatHearts[t.uid] || singleTargetCost)),
-          chatPromise
+          fbSet(`rooms/${roomSnapshot}/chat/${msgKeyForThisChain}`, chatPayload)
         ]);
 
         lastFirebaseSyncTime = Date.now();
@@ -755,10 +750,9 @@
       return;
     }
 
-    // Periodically reconcile local balance with Firebase when idle
-    if (typeof userId !== "undefined" && userId && Date.now() - lastFirebaseSyncTime > 5000 && comboCount === 0) {
+    if (typeof userId !== "undefined" && userId && pendingQueueCount === 0 && comboCount === 0 && Date.now() - lastFirebaseSyncTime > 5000) {
       fbGet("users/" + userId).then(u => {
-        if (u && typeof u.coins === "number" && comboCount === 0) {
+        if (u && typeof u.coins === "number" && pendingQueueCount === 0 && comboCount === 0) {
           liveCoins = u.coins;
           liveXp = u.xp || 0;
           syncComboPositionAndCoins(liveCoins);
@@ -801,12 +795,13 @@
       const entries = Object.entries(chatData);
       if (entries.length > 0) {
         const [lastKey, lastMsg] = entries[entries.length - 1];
-        if (lastKey !== lastSeenGiftId && lastMsg.giftAnim && (Date.now() - lastMsg.time < 4000)) {
-          lastSeenGiftId = lastKey;
+        const animStamp = lastKey + "_" + (lastMsg.giftAnim ? lastMsg.giftAnim.combo : 0);
+        if (animStamp !== lastSeenAnimStamp && lastMsg.giftAnim && (Date.now() - lastMsg.time < 4000)) {
+          lastSeenAnimStamp = animStamp;
           if (lastMsg.giftAnim.sender !== username) {
             lastMsg.giftAnim.seats.forEach(s => flyGiftAnimation(lastMsg.giftAnim.icon, s, lastMsg.giftAnim.qty || 1));
           }
-          if (lastMsg.giftAnim.combo >= 10) {
+          if (lastMsg.giftAnim.combo >= 10 && lastMsg.giftAnim.combo % 10 === 0) {
             comboBanner.innerText = `🔥 ${lastMsg.giftAnim.sender} فجّر الغرفة بكومبو x${lastMsg.giftAnim.combo}!`;
             comboBanner.style.display = "block";
             clearTimeout(window._cbTimer);
