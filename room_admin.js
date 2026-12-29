@@ -1,16 +1,82 @@
-// Dola VoiceChat - Room Owner Controls, Seat Locks & Voice Locks (room_admin.js)
+// Dola VoiceChat - Room Owner Controls, Full-Screen Wallpapers & Auto-Cleanup (room_admin.js)
 (function() {
-  let roomLocks = {}; // { seat_1: { locked: true, voiceLocked: false }, ... }
-  let kickedUsers = {}; // { uid: timestamp }
+  let roomLocks = {};
   let adminDrawerOpen = false;
   let lastNoticeTime = 0;
+  let currentAppliedBg = "";
+  let emptySinceMap = {}; // { roomId: timestamp }
+
+  // 4 Lightweight high-contrast SVG/CSS preset wallpapers (instant load, zero external failures)
+  const PRESET_BACKGROUNDS = [
+    {
+      name: "🌌 مجرة ليلية",
+      preview: "radial-gradient(circle at 30% 20%, #3a1c71, #1a103c 60%, #090614)",
+      bg: "radial-gradient(circle at 30% 20%, #3a1c71 0%, #1a103c 55%, #090614 100%)"
+    },
+    {
+      name: "👑 قصر ذهبي",
+      preview: "linear-gradient(160deg, #3e2723, #795548 45%, #1a120b)",
+      bg: "linear-gradient(160deg, #4e342e 0%, #8d6e63 40%, #261811 85%, #0f0906 100%)"
+    },
+    {
+      name: "⚡ نيون ملكي",
+      preview: "linear-gradient(135deg, #0f2027, #203a43, #2c5364)",
+      bg: "radial-gradient(circle at top right, #ff0055 0%, #240b36 45%, #0b0c1d 100%)"
+    },
+    {
+      name: "🏔️ غسق هادئ",
+      preview: "linear-gradient(180deg, #141e30, #243b55)",
+      bg: "linear-gradient(180deg, #1b2845 0%, #274060 50%, #0d1321 100%)"
+    }
+  ];
 
   const style = document.createElement("style");
   style.innerHTML = `
+    /* Full-Screen Room Wallpaper Layer */
+    #dola-room-wallpaper {
+      display: none;
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      z-index: 0;
+      pointer-events: none;
+      transition: background-image 0.4s ease;
+    }
+    #dola-room-wallpaper::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(10, 10, 20, 0.42);
+    }
+
+    /* Make room containers transparent when custom wallpaper is active */
+    body.has-room-wallpaper {
+      background: transparent !important;
+    }
+    body.has-room-wallpaper .container,
+    body.has-room-wallpaper #room-section {
+      background: transparent !important;
+      position: relative;
+      z-index: 2;
+    }
+    body.has-room-wallpaper #chat-box {
+      background: rgba(14, 14, 28, 0.45) !important;
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border-color: rgba(255, 255, 255, 0.16) !important;
+    }
+    body.has-room-wallpaper .mic-seat {
+      text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+    }
+
     /* Seat Lock & Voice Lock visual indicators */
     .mic-circle.seat-locked {
       border: 2px dashed #ff5252 !important;
-      background: rgba(211, 47, 47, 0.16) !important;
+      background: rgba(211, 47, 47, 0.22) !important;
       color: #ff8a80 !important;
     }
     .mic-circle.voice-locked-badge::after {
@@ -37,7 +103,7 @@
       display: none;
     }
 
-    /* Collapsible Admin Drawer (same style & mutual toggle as Gifts/Games) */
+    /* Collapsible Admin Drawer */
     #dola-admin-drawer {
       display: none;
       position: fixed;
@@ -62,6 +128,18 @@
       border-bottom: 1px solid #2e2e52;
       padding-bottom: 8px;
       margin-bottom: 10px;
+    }
+    .adm-bg-main-btn {
+      width: 100%;
+      background: linear-gradient(90deg, #00897b, #00acc1);
+      border: 1px solid #80deea;
+      color: #fff;
+      padding: 10px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-bottom: 8px;
     }
     .admin-grid-actions {
       display: grid;
@@ -94,18 +172,20 @@
       color: #69f0ae;
     }
 
-    /* Seat Context Popup Modal for Room Owner */
-    #seat-admin-popup {
+    /* Seat Context & Wallpaper Popup Modal */
+    #seat-admin-popup,
+    #room-bg-popup {
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(0,0,0,0.72);
+      background: rgba(0,0,0,0.78);
       z-index: 2147483647;
       align-items: center;
       justify-content: center;
       padding: 16px;
     }
-    #seat-admin-popup.open {
+    #seat-admin-popup.open,
+    #room-bg-popup.open {
       display: flex;
     }
     .seat-popup-card {
@@ -113,7 +193,7 @@
       border: 1.5px solid #ffd700;
       border-radius: 18px;
       width: 100%;
-      max-width: 300px;
+      max-width: 320px;
       padding: 14px;
       text-align: center;
       box-shadow: 0 10px 30px rgba(0,0,0,0.9);
@@ -142,6 +222,10 @@
       background: linear-gradient(90deg, #ff8f00, #ff0055);
       border-color: #ffd700;
     }
+    .seat-popup-btn.teal {
+      background: linear-gradient(90deg, #00897b, #00acc1);
+      border-color: #80deea;
+    }
     .seat-popup-btn.red {
       background: #3a1c24;
       border-color: #ff5252;
@@ -152,8 +236,56 @@
       color: #aaa;
       margin-bottom: 0;
     }
+    .bg-url-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .bg-url-input {
+      flex: 1;
+      background: #101020;
+      border: 1px solid #4a4a7a;
+      color: #fff;
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+    }
+    .bg-url-apply {
+      background: #00c853;
+      color: #000;
+      font-weight: bold;
+      border: none;
+      border-radius: 10px;
+      padding: 0 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .bg-presets-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .bg-preset-tile {
+      height: 54px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(255,255,255,0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: bold;
+      color: #fff;
+      text-shadow: 0 1px 4px #000;
+      cursor: pointer;
+    }
   `;
   document.head.appendChild(style);
+
+  // Create Full-Screen Wallpaper Div
+  const wallDiv = document.createElement("div");
+  wallDiv.id = "dola-room-wallpaper";
+  document.body.insertBefore(wallDiv, document.body.firstChild);
 
   // Create Admin Drawer
   const adminDrawer = document.createElement("div");
@@ -163,6 +295,7 @@
       <span style="font-size:13px;color:#ce93d8;font-weight:bold;">⚙️ لوحة إدارة الغرفة (المالك)</span>
       <div class="drawer-close-pill" onclick="toggleRoomAdminDrawer(false)">إغلاق ✖</div>
     </div>
+    <button class="adm-bg-main-btn" onclick="openRoomWallpaperModal()">🖼️ تغيير خلفية الغرفة (صورة / رابط)</button>
     <div class="admin-grid-actions">
       <button class="adm-action-btn" onclick="adminLockAllEmpty(true)">🔒 قفل المايكات الفارغة</button>
       <button class="adm-action-btn success" onclick="adminLockAllEmpty(false)">🔓 فتح المايكات الفارغة</button>
@@ -183,6 +316,33 @@
   };
   document.body.appendChild(seatPopup);
 
+  // Create Wallpaper Modal
+  const bgPopup = document.createElement("div");
+  bgPopup.id = "room-bg-popup";
+  let presetsHtml = PRESET_BACKGROUNDS.map((p, idx) =>
+    `<div class="bg-preset-tile" style="background:${p.preview};" onclick="applyPresetRoomBg(${idx})">${p.name}</div>`
+  ).join("");
+
+  bgPopup.innerHTML = `
+    <div class="seat-popup-card">
+      <div class="seat-popup-title">🖼️ خلفية الغرفة الكاملة</div>
+      <input type="file" id="room-bg-file-input" accept="image/*" style="display:none;" onchange="handleGalleryBgUpload(this)">
+      <button class="seat-popup-btn teal" onclick="document.getElementById('room-bg-file-input').click()">📁 اختيار صورة من الاستوديو</button>
+      <div class="bg-url-row">
+        <input type="text" id="room-bg-url-input" class="bg-url-input" placeholder="ألصق رابط صورة (https://...)">
+        <button class="bg-url-apply" onclick="applyUrlRoomBg()">تم</button>
+      </div>
+      <div style="font-size:11px;color:#bbb;margin-bottom:6px;text-align:right;">أو اختر خلفية جاهزة:</div>
+      <div class="bg-presets-grid">${presetsHtml}</div>
+      <button class="seat-popup-btn red" onclick="resetRoomBg()">🔄 استعادة الخلفية الافتراضية</button>
+      <button class="seat-popup-btn cancel" onclick="closeRoomWallpaperModal()">إغلاق</button>
+    </div>
+  `;
+  bgPopup.onclick = function(e) {
+    if (e.target === bgPopup) closeRoomWallpaperModal();
+  };
+  document.body.appendChild(bgPopup);
+
   function isRoomOwner() {
     if (typeof activeRoomId === "undefined" || !activeRoomId) return false;
     if (typeof username === "undefined" || !username) return false;
@@ -190,7 +350,107 @@
     return false;
   }
 
-  // Inject Admin button into #dola-room-nav when available
+  function applyWallpaperVisual(bgVal) {
+    if (!bgVal) {
+      currentAppliedBg = "";
+      wallDiv.style.display = "none";
+      wallDiv.style.backgroundImage = "none";
+      document.body.classList.remove("has-room-wallpaper");
+      return;
+    }
+    currentAppliedBg = bgVal;
+    if (bgVal.startsWith("http://") || bgVal.startsWith("https://") || bgVal.startsWith("data:image/")) {
+      wallDiv.style.background = "";
+      wallDiv.style.backgroundImage = `url("${bgVal}")`;
+      wallDiv.style.backgroundSize = "cover";
+      wallDiv.style.backgroundPosition = "center";
+    } else {
+      wallDiv.style.backgroundImage = "none";
+      wallDiv.style.background = bgVal;
+    }
+    wallDiv.style.display = "block";
+    document.body.classList.add("has-room-wallpaper");
+  }
+
+  window.openRoomWallpaperModal = function() {
+    toggleRoomAdminDrawer(false);
+    bgPopup.classList.add("open");
+  };
+  window.closeRoomWallpaperModal = function() {
+    bgPopup.classList.remove("open");
+  };
+
+  window.applyPresetRoomBg = async function(idx) {
+    if (!activeRoomId || !isRoomOwner()) return;
+    const chosen = PRESET_BACKGROUNDS[idx];
+    if (!chosen) return;
+    closeRoomWallpaperModal();
+    applyWallpaperVisual(chosen.bg);
+    await fbSet("rooms/" + activeRoomId + "/wallpaper", chosen.bg);
+    if (typeof showToast === "function") showToast("✅ تم تغيير خلفية الغرفة");
+  };
+
+  window.applyUrlRoomBg = async function() {
+    if (!activeRoomId || !isRoomOwner()) return;
+    const inp = document.getElementById("room-bg-url-input");
+    const url = inp ? inp.value.trim() : "";
+    if (!url || (!url.startsWith("http://") && !url.startsWith("https://"))) {
+      alert("⚠️ يرجى لصق رابط صورة صحيح يبدأ بـ https://");
+      return;
+    }
+    closeRoomWallpaperModal();
+    applyWallpaperVisual(url);
+    await fbSet("rooms/" + activeRoomId + "/wallpaper", url);
+    if (inp) inp.value = "";
+    if (typeof showToast === "function") showToast("✅ تم تطبيق صورة الخلفية للجميع");
+  };
+
+  // Compress gallery image cleanly to lightweight JPEG (~65KB) so Firebase stays fast
+  window.handleGalleryBgUpload = function(inputEl) {
+    if (!activeRoomId || !isRoomOwner()) return;
+    const file = inputEl.files && inputEl.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      const img = new Image();
+      img.onload = async function() {
+        const canvas = document.createElement("canvas");
+        const maxW = 720;
+        const maxH = 1280;
+        let w = img.width;
+        let h = img.height;
+        if (w > maxW || h > maxH) {
+          const ratio = Math.min(maxW / w, maxH / h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.62);
+
+        closeRoomWallpaperModal();
+        applyWallpaperVisual(compressedDataUrl);
+        await fbSet("rooms/" + activeRoomId + "/wallpaper", compressedDataUrl);
+        if (typeof showToast === "function") showToast("✅ تم رفع وضغط صورة الخلفية بنجاح!");
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+    inputEl.value = "";
+  };
+
+  window.resetRoomBg = async function() {
+    if (!activeRoomId || !isRoomOwner()) return;
+    closeRoomWallpaperModal();
+    applyWallpaperVisual("");
+    await fbSet("rooms/" + activeRoomId + "/wallpaper", null);
+    if (typeof showToast === "function") showToast("🔄 تمت استعادة الخلفية الافتراضية");
+  };
+
+  // Inject Admin button into #dola-room-nav
   function ensureAdminNavButton() {
     const nav = document.getElementById("dola-room-nav");
     if (!nav) return;
@@ -206,12 +466,10 @@
     btn.style.display = isRoomOwner() ? "flex" : "none";
   }
 
-  // Mutual Toggle for Admin Drawer
   window.toggleRoomAdminDrawer = function(forceState) {
     const willOpen = (typeof forceState === "boolean") ? forceState : !adminDrawerOpen;
     if (willOpen) {
       if (!isRoomOwner()) return;
-      // Close Gifts & Games drawers so they never overlap
       if (typeof toggleGiftsDrawer === "function") toggleGiftsDrawer(false);
       const gMod = document.getElementById("games-modal");
       if (gMod && gMod.style.display === "block" && typeof toggleGamesModal === "function") {
@@ -225,7 +483,6 @@
     }
   };
 
-  // Hook into toggleGiftsDrawer and toggleRoomGamesDrawer so opening them closes Admin Drawer
   const origToggleGifts = window.toggleGiftsDrawer;
   if (typeof origToggleGifts === "function") {
     window.toggleGiftsDrawer = function(forceState) {
@@ -279,7 +536,6 @@
 
   window.closeSeatAdminPopupHelper = closeSeatAdminPopup;
 
-  // Intercept clickSeat for Room Owner & Lock enforcement
   const origClickSeat = window.clickSeat;
   window.clickSeat = async function(seatNum) {
     if (!activeRoomId) return;
@@ -287,7 +543,6 @@
     const lockInfo = roomLocks["seat_" + seatNum] || {};
 
     if (isRoomOwner()) {
-      // If clicking own seat, let normal behavior happen (or nothing)
       if (occ && occ.uid === userId) {
         return origClickSeat ? origClickSeat.apply(this, arguments) : undefined;
       }
@@ -299,7 +554,6 @@
         return;
       }
     } else {
-      // Regular user trying to take a locked empty seat
       if ((!occ || !occ.uid) && lockInfo.locked) {
         if (typeof showToast === "function") showToast("🔒 هذا المايك مقفل من قِبل صاحب الغرفة!");
         return;
@@ -310,7 +564,6 @@
 
   window.adminOwnerTakeSeat = async function(seatNum) {
     closeSeatAdminPopup();
-    // Auto-unlock if locked when owner climbs on it
     if (roomLocks["seat_" + seatNum] && roomLocks["seat_" + seatNum].locked) {
       roomLocks["seat_" + seatNum].locked = false;
       await fbSet("rooms/" + activeRoomId + "/locks/seat_" + seatNum + "/locked", false);
@@ -373,7 +626,6 @@
     if (typeof loadChat === "function") loadChat();
   };
 
-  // Bulk Drawer Actions
   window.adminLockAllEmpty = async function(lockState) {
     if (!activeRoomId || !isRoomOwner()) return;
     for (let i = 1; i <= 8; i++) {
@@ -391,7 +643,6 @@
   window.adminVoiceLockAll = async function(lockState) {
     if (!activeRoomId || !isRoomOwner()) return;
     for (let i = 1; i <= 8; i++) {
-      // Don't lock owner's own seat voice
       if (mySeat === i) continue;
       if (!roomLocks["seat_" + i]) roomLocks["seat_" + i] = {};
       roomLocks["seat_" + i].voiceLocked = lockState;
@@ -431,7 +682,6 @@
     if (typeof showToast === "function") showToast(cleaned > 0 ? `🧹 تم تنظيف ${cleaned} مايك عالق` : "✅ جميع المايكات سليمة");
   };
 
-  // Wrap renderSeatsAndTargets to render Lock icons & Voice-Lock badges
   const origRenderSeats = window.renderSeatsAndTargets;
   window.renderSeatsAndTargets = function() {
     if (origRenderSeats) origRenderSeats();
@@ -458,7 +708,7 @@
     }
   };
 
-  // Block entering room if kicked within last 30 minutes
+  // Hook enterRoom & leaveRoom for Presence + Wallpaper sync
   const origEnterRoom = window.enterRoom;
   if (typeof origEnterRoom === "function") {
     window.enterRoom = async function(roomId, roomName, roomOwner) {
@@ -470,20 +720,55 @@
         }
       }
       roomLocks = {};
-      return origEnterRoom.apply(this, arguments);
+      await origEnterRoom.apply(this, arguments);
+      if (typeof userId !== "undefined" && userId) {
+        await fbSet("rooms/" + roomId + "/presence/" + userId, Date.now());
+      }
+      const savedBg = await fbGet("rooms/" + roomId + "/wallpaper");
+      applyWallpaperVisual(savedBg || "");
     };
   }
 
-  // Real-time enforcement loop for Locks, Forced Seat Drop, Voice Lock, and Room Kick
+  const origLeaveRoom = window.leaveRoom;
+  if (typeof origLeaveRoom === "function") {
+    window.leaveRoom = async function() {
+      const leavingId = (typeof activeRoomId !== "undefined") ? activeRoomId : null;
+      applyWallpaperVisual("");
+      if (leavingId && typeof userId !== "undefined" && userId) {
+        try { await fbSet("rooms/" + leavingId + "/presence/" + userId, null); } catch (e) {}
+      }
+      return origLeaveRoom.apply(this, arguments);
+    };
+  }
+
+  window.addEventListener("beforeunload", () => {
+    if (typeof activeRoomId !== "undefined" && activeRoomId && typeof userId !== "undefined" && userId) {
+      try { fbSet("rooms/" + activeRoomId + "/presence/" + userId, null); } catch (e) {}
+    }
+  });
+
+  // Real-time Room Sync (Locks, Wallpaper, Presence Heartbeat, Enforcement)
   setInterval(async () => {
     try {
       ensureAdminNavButton();
       if (typeof activeRoomId === "undefined" || !activeRoomId) {
         toggleRoomAdminDrawer(false);
+        if (currentAppliedBg) applyWallpaperVisual("");
         return;
       }
 
-      // 1. Fetch room locks
+      // Send presence heartbeat
+      if (typeof userId !== "undefined" && userId) {
+        fbSet("rooms/" + activeRoomId + "/presence/" + userId, Date.now()).catch(() => {});
+      }
+
+      // Sync room wallpaper for all users
+      const remoteBg = (await fbGet("rooms/" + activeRoomId + "/wallpaper")) || "";
+      if (remoteBg !== currentAppliedBg) {
+        applyWallpaperVisual(remoteBg);
+      }
+
+      // Sync room locks
       const latestLocks = (await fbGet("rooms/" + activeRoomId + "/locks")) || {};
       const locksChanged = JSON.stringify(latestLocks) !== JSON.stringify(roomLocks);
       roomLocks = latestLocks;
@@ -491,7 +776,7 @@
         renderSeatsAndTargets();
       }
 
-      // 2. Check if current user was kicked from room
+      // Check kick status
       if (!isRoomOwner() && typeof userId !== "undefined" && userId) {
         const kickTime = await fbGet("rooms/" + activeRoomId + "/kicked/" + userId);
         if (kickTime && (Date.now() - kickTime < 30 * 60 * 1000)) {
@@ -501,10 +786,9 @@
         }
       }
 
-      // 3. If user is on a seat, enforce Owner's Drop or Seat Voice-Lock
+      // Enforce seat drop & seat voice lock
       if (typeof mySeat !== "undefined" && mySeat && typeof userId !== "undefined" && userId) {
         const remoteSeat = await fbGet("rooms/" + activeRoomId + "/seats/seat_" + mySeat);
-        // Owner dropped this user from seat
         if (!remoteSeat || remoteSeat.uid !== userId) {
           const droppedSeat = mySeat;
           mySeat = null;
@@ -517,7 +801,6 @@
           return;
         }
 
-        // Enforce Seat Voice Lock (even if user unmuted themselves)
         const myLock = roomLocks["seat_" + mySeat] || {};
         if (myLock.voiceLocked && !isRoomOwner()) {
           if (typeof isMuted !== "undefined" && !isMuted) {
@@ -533,5 +816,67 @@
         }
       }
     } catch (e) {}
-  }, 1500);
+  }, 1800);
+
+  // Auto-Cleanup Empty Rooms (deletes empty user rooms + their wallpapers after 30s; keeps Official Admin room permanent)
+  setInterval(async () => {
+    try {
+      if (typeof fbGet !== "function" || typeof fbSet !== "function") return;
+      const rooms = await fbGet("rooms");
+      if (!rooms || typeof rooms !== "object") return;
+      const now = Date.now();
+
+      for (const [rId, rObj] of Object.entries(rooms)) {
+        if (!rObj || typeof rObj !== "object") continue;
+        // Keep official Admin room permanent
+        const ownerName = (rObj.owner || "").trim();
+        if (ownerName === "الإدارة" || rId === "official_room" || rId === "room_admin") {
+          continue;
+        }
+
+        // Check active speakers on seats
+        let hasActiveSpeaker = false;
+        if (rObj.seats && typeof rObj.seats === "object") {
+          for (let i = 1; i <= 8; i++) {
+            if (rObj.seats["seat_" + i] && rObj.seats["seat_" + i].uid) {
+              hasActiveSpeaker = true;
+              break;
+            }
+          }
+        }
+
+        // Check active listeners in presence (active within last 25 seconds)
+        let hasActiveListener = false;
+        if (rObj.presence && typeof rObj.presence === "object") {
+          for (const ts of Object.values(rObj.presence)) {
+            if (typeof ts === "number" && (now - ts < 25000)) {
+              hasActiveListener = true;
+              break;
+            }
+          }
+        }
+
+        // Also treat room created less than 35 seconds ago as active grace period
+        const createdAt = rObj.createdAt || rObj.time || 0;
+        const isBrandNew = createdAt && (now - createdAt < 35000);
+
+        if (hasActiveSpeaker || hasActiveListener || isBrandNew) {
+          delete emptySinceMap[rId];
+        } else {
+          if (!emptySinceMap[rId]) {
+            emptySinceMap[rId] = now;
+          } else if (now - emptySinceMap[rId] >= 30000) {
+            // Room has been completely empty for 30+ seconds -> delete room & its wallpaper
+            await fbSet("rooms/" + rId, null);
+            delete emptySinceMap[rId];
+            if (typeof activeRoomId === "undefined" || !activeRoomId) {
+              if (typeof loadRooms === "function") {
+                try { loadRooms(); } catch (e) {}
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {}
+  }, 10000);
 })();
