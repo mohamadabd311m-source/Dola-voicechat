@@ -1,4 +1,4 @@
-// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v5)
+// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v7)
 (function() {
   let currentLobbyTab = "rooms";
 
@@ -84,7 +84,7 @@
       display: none !important;
     }
 
-    /* Android-style Lobby Bottom Navigation (Highest z-index so nothing ever covers it) */
+    /* Android-style Lobby Bottom Navigation */
     #dola-lobby-nav {
       display: none;
       position: fixed !important;
@@ -228,8 +228,41 @@
       max-height: 39vh !important;
     }
 
+    /* Keep Combo button floating clearly ABOVE the open gifts drawer */
     body.dola-pro-ui #dola-combo-btn {
-      bottom: 72px !important;
+      bottom: 74px !important;
+      left: 16px !important;
+      z-index: 2147483645 !important;
+      transition: bottom 0.2s ease-out;
+    }
+    body.dola-pro-ui.gifts-open #dola-combo-btn {
+      bottom: 262px !important;
+    }
+
+    /* Transparent floating live coins HUD right above Combo button */
+    #combo-live-coins {
+      display: none;
+      position: fixed;
+      left: 16px;
+      bottom: 148px;
+      min-width: 68px;
+      text-align: center;
+      background: rgba(15, 15, 28, 0.35);
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+      border: 1px solid rgba(255, 215, 0, 0.35);
+      color: #ffd700;
+      font-size: 12px;
+      font-weight: bold;
+      padding: 3px 8px;
+      border-radius: 12px;
+      z-index: 2147483646;
+      pointer-events: none;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.95);
+      transition: bottom 0.2s ease-out;
+    }
+    body.dola-pro-ui.gifts-open #combo-live-coins {
+      bottom: 336px !important;
     }
   `;
   document.head.appendChild(style);
@@ -245,7 +278,13 @@
   const container = document.querySelector(".container") || document.body;
   container.insertBefore(slimTop, container.firstChild);
 
-  // Create Lobby Bottom Nav directly on documentElement/body so nothing hides it
+  // Create Transparent Live Coins HUD above Combo button
+  const comboCoinsHud = document.createElement("div");
+  comboCoinsHud.id = "combo-live-coins";
+  comboCoinsHud.innerHTML = `🪙 <span id="combo-coins-val">0</span>`;
+  document.body.appendChild(comboCoinsHud);
+
+  // Create Lobby Bottom Nav
   const lobbyNav = document.createElement("div");
   lobbyNav.id = "dola-lobby-nav";
   lobbyNav.innerHTML = `
@@ -301,7 +340,7 @@
     giftsPanel.insertBefore(topBar, giftsPanel.firstChild);
   }
 
-  // Mark lobby blocks safely (explicitly excluding nav bars and modals)
+  // Mark lobby blocks safely
   function tagLobbyBlocks() {
     const kids = container.children;
     for (let i = 0; i < kids.length; i++) {
@@ -311,6 +350,7 @@
         id === "dola-slim-top" ||
         id === "dola-lobby-nav" ||
         id === "dola-room-nav" ||
+        id === "combo-live-coins" ||
         id === "games-modal" ||
         id === "profile-modal" ||
         id === "room-section" ||
@@ -342,11 +382,13 @@
     const willOpen = (typeof forceState === "boolean") ? forceState : !panel.classList.contains("drawer-open");
     if (willOpen) {
       panel.classList.add("drawer-open");
+      document.body.classList.add("gifts-open");
       const dCoins = document.getElementById("drawer-coins-val");
       if (dCoins && typeof currentCoins !== "undefined") dCoins.innerText = currentCoins;
       if (typeof renderSeatsAndTargets === "function") renderSeatsAndTargets();
     } else {
       panel.classList.remove("drawer-open");
+      document.body.classList.remove("gifts-open");
     }
   };
 
@@ -399,17 +441,18 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Sync UI state continuously
+  // Sync UI state continuously (every 150ms for instant live coin updates during combo)
   setInterval(() => {
     try {
       const isLoggedIn = (typeof userId !== "undefined" && !!userId);
       const inRoom = (typeof activeRoomId !== "undefined" && !!activeRoomId);
 
       if (!isLoggedIn) {
-        document.body.classList.remove("dola-pro-ui", "in-room", "tab-rooms", "tab-games", "tab-profile");
+        document.body.classList.remove("dola-pro-ui", "in-room", "gifts-open", "tab-rooms", "tab-games", "tab-profile");
         slimTop.style.display = "none";
         lobbyNav.style.display = "none";
         roomNav.style.display = "none";
+        comboCoinsHud.style.display = "none";
         return;
       }
 
@@ -419,6 +462,8 @@
         if (coinsEl) coinsEl.innerText = currentCoins;
         const dCoins = document.getElementById("drawer-coins-val");
         if (dCoins) dCoins.innerText = currentCoins;
+        const cCoins = document.getElementById("combo-coins-val");
+        if (cCoins) cCoins.innerText = currentCoins;
       }
 
       if (inRoom) {
@@ -426,6 +471,11 @@
         slimTop.style.display = "none";
         lobbyNav.style.display = "none";
         roomNav.style.display = "flex";
+
+        // Show transparent coin counter ONLY while Combo button is visible on screen
+        const comboBtnEl = document.getElementById("dola-combo-btn");
+        const isComboVisible = comboBtnEl && comboBtnEl.style.display === "flex";
+        comboCoinsHud.style.display = isComboVisible ? "block" : "none";
 
         const micBtn = document.getElementById("rnav-mic-btn");
         const leaveBtn = document.getElementById("rnav-leave-mic");
@@ -441,10 +491,11 @@
           }
         }
       } else {
-        document.body.classList.remove("in-room");
+        document.body.classList.remove("in-room", "gifts-open");
         slimTop.style.display = "flex";
         lobbyNav.style.display = "flex";
         roomNav.style.display = "none";
+        comboCoinsHud.style.display = "none";
         toggleGiftsDrawer(false);
 
         const gMod = document.getElementById("games-modal");
@@ -456,5 +507,5 @@
         }
       }
     } catch (e) {}
-  }, 350);
+  }, 150);
 })();
