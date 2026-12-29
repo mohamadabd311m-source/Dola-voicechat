@@ -1,6 +1,7 @@
-// Dola VoiceChat - Pro Gifts (50% Receiver Payout, Multipliers x1/x7/x17/x77/Custom, Flying Animations, Hearts & Combo)
+// Dola VoiceChat - Pro Gifts (50% Receiver Payout, Multipliers x1/x7/x17/x77/Custom, Auto-Reset Hearts & Unified Combo)
 (function() {
   let seatHearts = {};
+  let prevSeatOccupants = {};
   let sendAllMode = false;
   let giftQty = 1;
   let comboCount = 0;
@@ -62,7 +63,7 @@
       width: 100%;
       box-sizing: border-box;
       position: relative;
-      z-index: 10;
+      z-index: 20;
     }
     .qty-pill-btn {
       flex: 1;
@@ -89,26 +90,25 @@
       position: fixed !important;
       bottom: 85px !important;
       left: 50% !important;
-      transform: translateX(-50%) !important;
+      transform: translate3d(-50%, 0, 0) !important;
       display: none;
       flex-direction: column;
       align-items: center;
       gap: 6px;
       z-index: 2147483645 !important;
-      transition: bottom 0.2s ease-out;
+      transition: transform 0.22s ease-out !important;
     }
     #dola-combo-wrap.above-drawer {
-      bottom: 315px !important;
+      transform: translate3d(-50%, -225px, 0) !important;
     }
     #dola-combo-coins-pill {
       position: relative !important;
-      bottom: auto !important;
-      left: auto !important;
+      inset: auto !important;
       transform: none !important;
-      background: rgba(15, 15, 30, 0.55);
+      background: rgba(15, 15, 30, 0.58);
       backdrop-filter: blur(4px);
       -webkit-backdrop-filter: blur(4px);
-      border: 1px solid rgba(255, 215, 0, 0.45);
+      border: 1px solid rgba(255, 215, 0, 0.5);
       color: #ffd700;
       font-size: 12px;
       font-weight: bold;
@@ -120,9 +120,7 @@
     }
     #dola-combo-btn {
       position: relative !important;
-      bottom: auto !important;
-      left: auto !important;
-      right: auto !important;
+      inset: auto !important;
       transform: none !important;
       width: 78px;
       height: 78px;
@@ -189,10 +187,6 @@
   `;
   document.head.appendChild(style);
 
-  // Clean up any old stray combo coin pill created by ui_pro.js so there is never a duplicate
-  const oldUiCoinPill = document.getElementById("dola-combo-coins");
-  if (oldUiCoinPill) oldUiCoinPill.remove();
-
   let comboWrap = document.getElementById("dola-combo-wrap");
   if (!comboWrap) {
     comboWrap = document.createElement("div");
@@ -226,9 +220,38 @@
     return [];
   }
 
+  function findGiftCardsRow() {
+    if (typeof activeRoomId === "undefined" || !activeRoomId) return null;
+    const allNodes = document.querySelectorAll("div, button");
+    for (const el of allNodes) {
+      const txt = (el.innerText || "").trim();
+      if (txt.includes("وردة") && txt.includes("10") && txt.length < 30) {
+        const row = el.parentElement;
+        if (row && row.children.length >= 3 && row.parentElement) {
+          return row;
+        }
+      }
+    }
+    return null;
+  }
+
+  function isGiftsDrawerCurrentlyOpen() {
+    const row = findGiftCardsRow();
+    if (!row) return false;
+    const rect = row.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && rect.top > 200;
+  }
+
   function syncComboPositionAndCoins(coinsVal) {
-    const stray = document.getElementById("dola-combo-coins");
-    if (stray) stray.remove();
+    // Remove any duplicate floating coin pill left over by older scripts
+    document.querySelectorAll("div, span").forEach(el => {
+      if (el.id !== "dola-combo-coins-pill" && el.id !== "drawer-coins-val" && el.id !== "user-coins") {
+        const st = window.getComputedStyle(el);
+        if (st.position === "fixed" && /^\s*[\d,]+\s*🪙\s*$/.test(el.innerText || "")) {
+          el.style.display = "none";
+        }
+      }
+    });
 
     const pill = document.getElementById("dola-combo-coins-pill");
     if (pill) {
@@ -242,9 +265,8 @@
         }
       }
     }
-    const drawer = document.getElementById("dola-gifts-drawer");
-    const isDrawerVisible = drawer && (drawer.classList.contains("drawer-open") || drawer.style.display === "block");
-    if (isDrawerVisible) {
+
+    if (isGiftsDrawerCurrentlyOpen()) {
       comboWrap.classList.add("above-drawer");
     } else {
       comboWrap.classList.remove("above-drawer");
@@ -252,17 +274,19 @@
   }
 
   function ensureQtyBar() {
-    const drawer = document.getElementById("dola-gifts-drawer");
-    if (!drawer) return;
+    if (typeof activeRoomId === "undefined" || !activeRoomId) {
+      const stray = document.getElementById("dola-qty-bar");
+      if (stray) stray.remove();
+      return;
+    }
+
+    const giftsRow = findGiftCardsRow();
+    if (!giftsRow) return;
 
     const existing = document.getElementById("dola-qty-bar");
     if (existing) {
-      // If an older misplaced bar exists outside the drawer, remove it
-      if (!drawer.contains(existing)) {
-        existing.remove();
-      } else {
-        return;
-      }
+      if (existing.nextElementSibling === giftsRow) return;
+      existing.remove();
     }
 
     const qtyBar = document.createElement("div");
@@ -274,19 +298,7 @@
       <div class="qty-pill-btn" data-qty="77" onclick="setDolaGiftQty(77)">x77</div>
       <div class="qty-pill-btn" id="qty-custom-btn" data-qty="custom" onclick="promptCustomGiftQty()">✏️</div>
     `;
-
-    // Place strictly inside #dola-gifts-drawer right above the gifts row
-    const candidates = drawer.querySelectorAll("div, button");
-    for (const el of candidates) {
-      const txt = (el.innerText || "").trim();
-      if (txt.includes("وردة") && txt.includes("10") && el.parentElement && el.parentElement.children.length >= 3) {
-        const giftsRow = el.parentElement;
-        giftsRow.parentElement.insertBefore(qtyBar, giftsRow);
-        return;
-      }
-    }
-
-    drawer.appendChild(qtyBar);
+    giftsRow.parentElement.insertBefore(qtyBar, giftsRow);
   }
 
   function updateQtyBarUI() {
@@ -380,7 +392,24 @@
     }
   };
 
+  function checkAndResetLeftSeatHearts() {
+    if (!activeRoomId || typeof seatsData !== "object" || !seatsData) return;
+    for (let i = 1; i <= 8; i++) {
+      const key = "seat_" + i;
+      const prevUid = prevSeatOccupants[key] || null;
+      const currOcc = seatsData[key];
+      const currUid = (currOcc && currOcc.uid) ? currOcc.uid : null;
+
+      if (prevUid && prevUid !== currUid) {
+        delete seatHearts[prevUid];
+        fbSet(`rooms/${activeRoomId}/hearts/${prevUid}`, null).catch(() => {});
+      }
+      prevSeatOccupants[key] = currUid;
+    }
+  }
+
   function renderHeartsBadgesOnSeats() {
+    checkAndResetLeftSeatHearts();
     const seatEls = getSeatElementsList();
     if (!seatEls.length) return;
 
@@ -591,12 +620,14 @@
   window.sendSelectedGift = window.executeDolaProGift;
 
   document.addEventListener("click", function(e) {
-    const drawer = document.getElementById("dola-gifts-drawer");
-    if (!drawer || !drawer.contains(e.target)) return;
+    if (typeof activeRoomId === "undefined" || !activeRoomId) return;
     if (e.target.closest("#dola-qty-bar") || e.target.closest("#target-bar")) return;
 
+    const giftsRow = findGiftCardsRow();
+    if (!giftsRow || !giftsRow.contains(e.target)) return;
+
     let node = e.target;
-    for (let depth = 0; depth < 4 && node && node !== drawer; depth++) {
+    for (let depth = 0; depth < 4 && node && node !== giftsRow; depth++) {
       const txt = (node.innerText || "").trim();
       for (const g of GIFTS_CATALOG) {
         if (txt.includes(g.name) && txt.includes(String(g.price)) && txt.length < 40) {
@@ -612,24 +643,45 @@
 
   setInterval(async () => {
     ensureQtyBar();
+    updateQtyBarUI();
     syncComboPositionAndCoins();
 
     if (typeof activeRoomId === "undefined" || !activeRoomId) {
       seatHearts = {};
+      prevSeatOccupants = {};
       comboWrap.style.display = "none";
       return;
     }
+
+    checkAndResetLeftSeatHearts();
+
     const remoteHearts = await fbGet(`rooms/${activeRoomId}/hearts`);
+    const activeUids = new Set();
+    for (let i = 1; i <= 8; i++) {
+      const occ = seatsData && seatsData["seat_" + i];
+      if (occ && occ.uid) activeUids.add(occ.uid);
+    }
+
+    let changed = false;
     if (remoteHearts) {
-      let changed = false;
       for (const [uid, val] of Object.entries(remoteHearts)) {
-        if (seatHearts[uid] !== val) {
+        if (!activeUids.has(uid)) {
+          delete seatHearts[uid];
+          fbSet(`rooms/${activeRoomId}/hearts/${uid}`, null).catch(() => {});
+          changed = true;
+        } else if (seatHearts[uid] !== val) {
           seatHearts[uid] = val;
           changed = true;
         }
       }
-      if (changed) renderHeartsBadgesOnSeats();
     }
+    for (const uid of Object.keys(seatHearts)) {
+      if (!activeUids.has(uid)) {
+        delete seatHearts[uid];
+        changed = true;
+      }
+    }
+    if (changed) renderHeartsBadgesOnSeats();
 
     const chatData = await fbGet(`rooms/${activeRoomId}/chat`);
     if (chatData) {
@@ -650,5 +702,5 @@
         }
       }
     }
-  }, 600);
+  }, 500);
 })();
