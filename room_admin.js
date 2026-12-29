@@ -67,8 +67,8 @@
       background: transparent !important;
     }
     body.has-room-wallpaper #chat-input {
-      background: rgba(15, 15, 30, 0.75) !important;
-      border: 1px solid rgba(255, 255, 255, 0.3) !important;
+      background: rgba(15, 15, 30, 0.72) !important;
+      border: 1px solid rgba(255, 255, 255, 0.28) !important;
       color: #fff !important;
     }
     body.has-room-wallpaper .mic-seat {
@@ -287,31 +287,38 @@
     document.body.insertBefore(wallDiv, document.body.firstChild);
   }
 
-  // Automatically walk up from #mics-grid to body and make every wrapper transparent & above wallpaper
+  // Walk up from BOTH #mics-grid AND #chat-box so every single room card (top & bottom) becomes transparent
   function syncAncestorTransparency(makeTransparent) {
-    const anchor = document.getElementById("mics-grid") || document.getElementById("room-section");
-    if (!anchor) return;
-    let el = anchor.parentElement;
-    while (el && el !== document.body && el !== document.documentElement) {
-      if (makeTransparent) {
-        el.style.setProperty("background", "transparent", "important");
-        el.style.setProperty("background-color", "transparent", "important");
-        el.style.setProperty("box-shadow", "none", "important");
-        el.style.setProperty("border-color", "transparent", "important");
-        if (el.parentElement === document.body) {
-          el.style.setProperty("position", "relative", "important");
-          el.style.setProperty("z-index", "5", "important");
+    const anchors = [
+      document.getElementById("mics-grid"),
+      document.getElementById("chat-box"),
+      document.getElementById("chat-input"),
+      document.getElementById("room-section")
+    ].filter(Boolean);
+
+    anchors.forEach(startEl => {
+      let el = startEl.parentElement;
+      while (el && el !== document.body && el !== document.documentElement) {
+        if (makeTransparent) {
+          el.style.setProperty("background", "transparent", "important");
+          el.style.setProperty("background-color", "transparent", "important");
+          el.style.setProperty("box-shadow", "none", "important");
+          el.style.setProperty("border-color", "transparent", "important");
+          if (el.parentElement === document.body) {
+            el.style.setProperty("position", "relative", "important");
+            el.style.setProperty("z-index", "5", "important");
+          }
+        } else {
+          el.style.removeProperty("background");
+          el.style.removeProperty("background-color");
+          el.style.removeProperty("box-shadow");
+          el.style.removeProperty("border-color");
+          el.style.removeProperty("position");
+          el.style.removeProperty("z-index");
         }
-      } else {
-        el.style.removeProperty("background");
-        el.style.removeProperty("background-color");
-        el.style.removeProperty("box-shadow");
-        el.style.removeProperty("border-color");
-        el.style.removeProperty("position");
-        el.style.removeProperty("z-index");
+        el = el.parentElement;
       }
-      el = el.parentElement;
-    }
+    });
   }
 
   const adminDrawer = document.createElement("div");
