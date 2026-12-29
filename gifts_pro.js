@@ -96,7 +96,6 @@
   `;
   document.head.appendChild(style);
 
-  // Inject Combo Button and Banner
   const comboBtn = document.createElement("div");
   comboBtn.id = "dola-combo-btn";
   comboBtn.innerHTML = `<div id="combo-icon-top" style="font-size:16px;">🌹</div><div id="combo-count-text">x1</div><div id="combo-timer-text">4.0s</div>`;
@@ -118,6 +117,7 @@
   };
 
   let lastProFlightTime = 0;
+  let isSwitchingSeat = false;
 
   function getSeatCenter(seatNum) {
     const seats = document.querySelectorAll("#mics-grid .mic-seat");
@@ -198,7 +198,7 @@
       comboState.target = target;
       comboState.count = 1;
     }
-    comboState.timeLeft = 40; // 4.0 seconds (in 0.1s ticks)
+    comboState.timeLeft = 40;
     document.getElementById("combo-icon-top").innerText = icon;
     document.getElementById("combo-count-text").innerText = "x" + comboState.count;
     document.getElementById("combo-timer-text").innerText = "4.0s";
@@ -220,19 +220,46 @@
 
   comboBtn.onclick = function() {
     if (!comboState.active) return;
-    window.sendGift(comboState.giftName, comboState.icon, comboState.price, true);
+    sendGift(comboState.giftName, comboState.icon, comboState.price, true);
   };
 
-  // Override renderSeatsAndTargets to inject "ALL" chip and Seat Hearts counter
-  const origRender = window.renderSeatsAndTargets;
-  if (typeof origRender === "function") {
-    window.renderSeatsAndTargets = function() {
+  // Prevent rapid double-click glitches on seats
+  if (typeof clickSeat === "function") {
+    const origClickSeat = clickSeat;
+    clickSeat = async function(seatNum) {
+      if (isSwitchingSeat) return;
+      isSwitchingSeat = true;
+      try {
+        await origClickSeat.apply(this, arguments);
+      } finally {
+        setTimeout(() => { isSwitchingSeat = false; }, 600);
+      }
+    };
+  }
+
+  // Wrap renderSeatsAndTargets cleanly using lexical scope variables (seatsData, selectedTarget)
+  if (typeof renderSeatsAndTargets === "function") {
+    const origRender = renderSeatsAndTargets;
+    renderSeatsAndTargets = function() {
+      // Clean corrupted/undefined seats before rendering
+      if (typeof seatsData === "object" && seatsData !== null) {
+        for (let i = 1; i <= 8; i++) {
+          const occ = seatsData["seat_" + i];
+          if (occ && (!occ.uid || !occ.uname)) {
+            delete seatsData["seat_" + i];
+            if (typeof activeRoomId !== "undefined" && activeRoomId && typeof fbSet === "function") {
+              fbSet("rooms/" + activeRoomId + "/seats/seat_" + i, null).catch(()=>{});
+            }
+          }
+        }
+      }
+
       origRender.apply(this, arguments);
 
       // 1. Add Hearts counter under each occupied seat
       const seatDivs = document.querySelectorAll("#mics-grid .mic-seat");
       for (let i = 1; i <= 8; i++) {
-        const occ = window.seatsData && window.seatsData["seat_" + i];
+        const occ = (typeof seatsData !== "undefined" && seatsData) ? seatsData["seat_" + i] : null;
         const sDiv = seatDivs[i - 1];
         if (occ && occ.uid && sDiv) {
           let hBadge = sDiv.querySelector(".seat-hearts");
@@ -245,17 +272,17 @@
         }
       }
 
-      // 2. Add "ALL (طش)" chip in target-row when there is at least 1 occupied mic
+      // 2. Add "ALL (طش)" chip in target-row
       const targetRow = document.getElementById("target-row");
       if (!targetRow) return;
       const occupiedSeats = [];
       for (let i = 1; i <= 8; i++) {
-        if (window.seatsData && window.seatsData["seat_" + i] && window.seatsData["seat_" + i].uid) {
-          occupiedSeats.push(window.seatsData["seat_" + i]);
+        if (typeof seatsData !== "undefined" && seatsData && seatsData["seat_" + i] && seatsData["seat_" + i].uid) {
+          occupiedSeats.push(seatsData["seat_" + i]);
         }
       }
       if (occupiedSeats.length > 0) {
-        const isAllSelected = (window.selectedTarget === "ALL");
+        const isAllSelected = (typeof selectedTarget !== "undefined" && selectedTarget === "ALL");
         if (isAllSelected) {
           targetRow.querySelectorAll(".target-chip").forEach(c => c.classList.remove("selected"));
         }
@@ -264,27 +291,26 @@
           const allChip = document.createElement("div");
           allChip.className = "target-chip all-chip" + (isAllSelected ? " selected" : "");
           allChip.innerText = "🌟 الكل (" + occupiedSeats.length + ")";
-          allChip.onclick = () => window.selectTarget("ALL");
+          allChip.onclick = () => selectTarget("ALL");
           labelSpan.insertAdjacentElement("afterend", allChip);
         }
       }
     };
   }
 
-  // Override sendGift to support ALL target, seat-to-seat trajectory, hearts, and combo
-  window.sendGift = async function(giftName, icon, price, fromCombo) {
-    if (!window.activeRoomId) return;
-    if (!window.selectedTarget) {
+  // Override global sendGift using lexical scope variables directly
+  sendGift = async function(giftName, icon, price, fromCombo) {
+    if (typeof activeRoomId === "undefined" || !activeRoomId) return;
+    if (typeof selectedTarget === "undefined" || !selectedTarget) {
       if (typeof showToast === "function") showToast("⚠️ اصعد على مايك أولاً أو اختر شخصاً على المايك لإرسال الهدية!");
       return;
     }
 
-    // Gather target seats
     let targets = [];
     for (let i = 1; i <= 8; i++) {
-      const occ = window.seatsData && window.seatsData["seat_" + i];
+      const occ = seatsData && seatsData["seat_" + i];
       if (occ && occ.uid) {
-        if (window.selectedTarget === "ALL" || occ.uid === window.selectedTarget) {
+        if (selectedTarget === "ALL" || occ.uid === selectedTarget) {
           targets.push({ seat: i, uid: occ.uid, uname: occ.uname || occ.uid, hearts: occ.hearts || 0 });
         }
       }
@@ -296,33 +322,31 @@
     }
 
     const totalCost = price * targets.length;
-    if (window.currentCoins < totalCost) {
+    if (currentCoins < totalCost) {
       alert(`رصيدك لا يكفي! التكلفة الإجمالية (${totalCost} 🪙) لعدد (${targets.length}) على المايك.`);
       return;
     }
 
-    let newBalance = window.currentCoins - totalCost;
+    let newBalance = currentCoins - totalCost;
     const receiverSharePerPerson = Math.floor(price * 0.50);
     const totalReceiverShare = receiverSharePerPerson * targets.length;
     const jackpotShare = Math.floor(totalCost * 0.35);
     const adminShare = totalCost - totalReceiverShare - jackpotShare;
 
-    // Distribute coins and hearts to each target
     for (const t of targets) {
-      if (t.uid === window.userId) {
+      if (t.uid === userId) {
         newBalance += receiverSharePerPerson;
       } else {
         const tCoins = (await fbGet("users/" + t.uid + "/coins")) || 0;
         await fbSet("users/" + t.uid + "/coins", tCoins + receiverSharePerPerson);
       }
       const updatedHearts = (t.hearts || 0) + price;
-      if (window.seatsData["seat_" + t.seat]) {
-        window.seatsData["seat_" + t.seat].hearts = updatedHearts;
+      if (seatsData["seat_" + t.seat] && seatsData["seat_" + t.seat].uid === t.uid) {
+        seatsData["seat_" + t.seat].hearts = updatedHearts;
+        await fbSet("rooms/" + activeRoomId + "/seats/seat_" + t.seat + "/hearts", updatedHearts);
       }
-      await fbSet("rooms/" + window.activeRoomId + "/seats/seat_" + t.seat + "/hearts", updatedHearts);
     }
 
-    // Luck multiplier calculation on totalCost
     const chance = Math.floor(Math.random() * 1000) + 1;
     let multiplier = 0;
     if (chance === 1000) multiplier = 1000;
@@ -332,51 +356,47 @@
     const winAmount = totalCost * multiplier;
     newBalance += winAmount;
 
-    const oldLvl = getLevelInfo(window.currentXP).lvl;
-    window.currentXP += totalCost;
-    const newLvl = getLevelInfo(window.currentXP).lvl;
+    const oldLvl = getLevelInfo(currentXP).lvl;
+    currentXP += totalCost;
+    const newLvl = getLevelInfo(currentXP).lvl;
 
     updateCoinsUI(newBalance);
-    updateProfileUI();
+    if (typeof updateProfileUI === "function") updateProfileUI();
     renderSeatsAndTargets();
 
-    await fbSet("users/" + window.userId + "/coins", newBalance);
-    await fbSet("users/" + window.userId + "/xp", window.currentXP);
+    await fbSet("users/" + userId + "/coins", newBalance);
+    await fbSet("users/" + userId + "/xp", currentXP);
     await updateSystemPool(jackpotShare, adminShare, winAmount);
 
-    // Update Combo state
-    startOrUpdateCombo(giftName, icon, price, window.selectedTarget);
+    startOrUpdateCombo(giftName, icon, price, selectedTarget);
     const currentComboCount = comboState.count;
 
-    // Play sound if available
     if (typeof window.playDolaSound === "function") {
       window.playDolaSound(multiplier > 0 ? "win" : "gift");
     }
 
-    // Trajectory animation locally + broadcast to room
     const targetSeatNums = targets.map(t => t.seat);
     const flightPayload = {
       icon: icon,
-      fromSeat: window.mySeat || 0,
+      fromSeat: (typeof mySeat !== "undefined" && mySeat) ? mySeat : 0,
       toSeats: targetSeatNums,
-      sender: window.username,
+      sender: username,
       combo: currentComboCount,
       time: Date.now()
     };
     lastProFlightTime = flightPayload.time;
     animateGiftTrajectory(flightPayload.icon, flightPayload.fromSeat, flightPayload.toSeats);
-    if (currentComboCount >= 2) showComboBanner(window.username, icon, currentComboCount);
+    if (currentComboCount >= 2) showComboBanner(username, icon, currentComboCount);
 
-    await fbSet("rooms/" + window.activeRoomId + "/pro_gift_flight", flightPayload);
+    await fbSet("rooms/" + activeRoomId + "/pro_gift_flight", flightPayload);
 
-    // Chat log
-    const targetLabel = (window.selectedTarget === "ALL")
+    const targetLabel = (selectedTarget === "ALL")
       ? `الجميع على المايك (${targets.length} أشخاص)`
       : `(${targets[0].uname})`;
     const comboTag = currentComboCount > 1 ? ` [كومبو x${currentComboCount} 🔥]` : "";
-    await fbPost("rooms/" + window.activeRoomId + "/chat", {
+    await fbPost("rooms/" + activeRoomId + "/chat", {
       type: "gift",
-      text: `${icon} قام (${window.username}) بإهداء ${giftName} إلى ${targetLabel}${comboTag}`,
+      text: `${icon} قام (${username}) بإهداء ${giftName} إلى ${targetLabel}${comboTag}`,
       time: Date.now()
     });
     loadChat();
@@ -386,16 +406,21 @@
     } else if (multiplier > 0) {
       showToast(`🎉 كفو! أرسلت ${giftName} وربحت ${multiplier}x (${winAmount} كوينز)!`);
       if (multiplier >= 100) {
-        await triggerGlobalBanner(`🔥 أسطورة! اللاعب (${window.username}) طش ${giftName} وشال شريط ${multiplier}x بـ (${winAmount} كوينز) في ${window.activeRoomName}! 🔥`);
+        await triggerGlobalBanner(`🔥 أسطورة! اللاعب (${username}) طش ${giftName} وشال شريط ${multiplier}x بـ (${winAmount} كوينز) في ${activeRoomName}! 🔥`);
       }
     }
   };
 
+  // Trigger initial re-render so buttons/badges appear immediately if already in room
+  if (typeof renderSeatsAndTargets === "function") {
+    try { renderSeatsAndTargets(); } catch (e) {}
+  }
+
   // Sync incoming gift trajectories for other users in the room
   setInterval(async () => {
     try {
-      if (!window.activeRoomId) return;
-      const flight = await fbGet("rooms/" + window.activeRoomId + "/pro_gift_flight");
+      if (typeof activeRoomId === "undefined" || !activeRoomId) return;
+      const flight = await fbGet("rooms/" + activeRoomId + "/pro_gift_flight");
       if (flight && flight.time && flight.time !== lastProFlightTime && (Date.now() - flight.time < 4500)) {
         lastProFlightTime = flight.time;
         animateGiftTrajectory(flight.icon, flight.fromSeat, flight.toSeats || []);
