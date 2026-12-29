@@ -280,6 +280,7 @@
     
     let activeRoomId = null;
     let activeRoomName = "";
+    let activeRoomOwner = "";
     let loggedInZegoRoom = null;
     let mySeat = null;
     let isMuted = false;
@@ -388,7 +389,7 @@
 
       const roomValues = Object.values(rooms);
       listEl.innerHTML = roomValues.map(r => `
-        <div class="room-card" onclick="enterRoom('${r.id}', '${r.name.replace(/'/g, "")}')">
+        <div class="room-card" onclick="enterRoom('${r.id}', '${r.name.replace(/'/g, "")}', '${(r.owner || "").replace(/'/g, "")}')">
           <div class="room-card-info">
             <h4>${r.name}</h4>
             <span>المالك: ${r.owner}</span>
@@ -404,7 +405,7 @@
       const newId = "room_" + userId + "_" + Math.floor(100 + Math.random() * 900);
       const roomObj = { id: newId, name: "🔥 " + roomTitle.trim(), owner: username };
       await fbSet("rooms_directory/" + newId, roomObj);
-      enterRoom(newId, roomObj.name);
+      enterRoom(newId, roomObj.name, username);
     }
 
     async function connectVoiceToRoom(roomId) {
@@ -428,9 +429,10 @@
       }
     }
 
-    async function enterRoom(roomId, roomName) {
+    async function enterRoom(roomId, roomName, roomOwner) {
       activeRoomId = roomId;
       activeRoomName = roomName;
+      activeRoomOwner = roomOwner || "";
       seatsData = {};
       selectedTarget = null;
       mySeat = null;
@@ -454,6 +456,7 @@
         loggedInZegoRoom = null;
       }
       activeRoomId = null;
+      activeRoomOwner = "";
       document.getElementById("room-screen").style.display = "none";
       document.getElementById("lobby-screen").style.display = "block";
       loadRoomsList();
@@ -513,7 +516,18 @@
       if (!activeRoomId) return;
       const occupant = seatsData["seat_" + seatNum];
       if (occupant && occupant.uid !== userId) {
-        showToast("⚠️ هذا المايك مشغول حالياً!");
+        const isOwner = (activeRoomOwner === username) || (activeRoomOwner === "الإدارة" && username === "admin");
+        if (isOwner) {
+          const targetName = occupant.uname || occupant.uid;
+          if (confirm(`هل تريد إنزال (${targetName}) من المايك؟`)) {
+            delete seatsData["seat_" + seatNum];
+            renderSeatsAndTargets();
+            await fbSet("rooms/" + activeRoomId + "/seats/seat_" + seatNum, null);
+            showToast(`⬇️ تم إنزال (${targetName}) من المايك.`);
+          }
+        } else {
+          showToast("⚠️ هذا المايك مشغول حالياً!");
+        }
         return;
       }
       if (mySeat === seatNum) return;
@@ -531,10 +545,11 @@
 
       mySeat = seatNum;
       isMuted = false;
-      seatsData["seat_" + seatNum] = { uid: userId, uname: username, muted: false };
+      const seatPayload = { uid: userId, uname: username, muted: false, lastPing: Date.now() };
+      seatsData["seat_" + seatNum] = seatPayload;
       renderSeatsAndTargets();
       document.getElementById("mic-controls").style.display = "flex";
-      await fbSet("rooms/" + activeRoomId + "/seats/seat_" + seatNum, { uid: userId, uname: username, muted: false });
+      await fbSet("rooms/" + activeRoomId + "/seats/seat_" + seatNum, seatPayload);
 
       if (loggedInZegoRoom === activeRoomId) {
         startPublishingAudio();
@@ -560,9 +575,10 @@
       const btn = document.getElementById("btn-mute");
       btn.innerText = isMuted ? "🔇 المايك مكتوم" : "🎤 المايك مفتوح";
       btn.className = isMuted ? "ctrl-btn" : "ctrl-btn active";
-      seatsData["seat_" + mySeat].muted = isMuted;
+      const seatPayload = { uid: userId, uname: username, muted: isMuted, lastPing: Date.now() };
+      seatsData["seat_" + mySeat] = seatPayload;
       renderSeatsAndTargets();
-      await fbSet("rooms/" + activeRoomId + "/seats/seat_" + mySeat, { uid: userId, uname: username, muted: isMuted });
+      await fbSet("rooms/" + activeRoomId + "/seats/seat_" + mySeat, seatPayload);
       if (zg && localStream) zg.mutePublishStreamAudio(localStream, isMuted);
     }
 
@@ -820,7 +836,7 @@
 
     async function initZegoEngine() {
       const s = document.createElement("script");
-      s.src = "https" + "://cdn.jsdelivr." + "net/npm/zego-express-engine-webrtc/index.js";
+      s.src = "https" + "://cdn.jsdelivr." + "net/npm/zego-express-engine-webrtc/ZegoExpressWebRTC.js";
       s.onload = async () => {
         const ZegoExpressEngine = window.ZegoExpressEngine;
         zg = new ZegoExpressEngine(150699948, "wss" + "://webliveroom150699948-api.coolzcloud." + "com/ws");
@@ -881,8 +897,29 @@
           }
 
           if (activeRoomId) {
-            const sData = await fbGet("rooms/" + activeRoomId + "/seats");
-            seatsData = sData || {};
+            const now = Date.now();
+            if (mySeat) {
+              await fbSet("rooms/" + activeRoomId + "/seats/seat_" + mySeat + "/lastPing", now);
+            }
+
+            const sData = (await fbGet("rooms/" + activeRoomId + "/seats")) || {};
+
+            for (let i = 1; i <= 8; i++) {
+              const occ = sData["seat_" + i];
+              if (occ && occ.uid && occ.uid !== userId && occ.lastPing && (now - occ.lastPing > 15000)) {
+                delete sData["seat_" + i];
+                await fbSet("rooms/" + activeRoomId + "/seats/seat_" + i, null);
+              }
+            }
+
+            if (mySeat && (!sData["seat_" + mySeat] || sData["seat_" + mySeat].uid !== userId)) {
+              mySeat = null;
+              document.getElementById("mic-controls").style.display = "none";
+              stopPublishingAudio();
+              showToast("⬇️ تم إنزالك من المايك.");
+            }
+
+            seatsData = sData;
             renderSeatsAndTargets();
             loadChat();
 
