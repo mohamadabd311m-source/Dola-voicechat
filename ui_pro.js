@@ -1,5 +1,7 @@
-// Dola VoiceChat - Mobile Bottom Navigation & Clean Room Bar Module
+// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v2)
 (function() {
+  let currentLobbyTab = "rooms";
+
   const style = document.createElement("style");
   style.innerHTML = `
     /* Hide bulky top header clutter when logged in */
@@ -9,7 +11,7 @@
     }
 
     body.dola-pro-ui {
-      padding-bottom: 68px !important;
+      padding-bottom: 82px !important;
     }
 
     /* Clean slim top bar for Lobby */
@@ -37,22 +39,56 @@
       border-radius: 20px;
       font-size: 12px;
       font-weight: bold;
+      cursor: pointer;
     }
 
-    /* Android-style Lobby Bottom Navigation */
+    /* Hide lobby list when viewing Games or Profile tabs */
+    body.dola-pro-ui.tab-games #lobby-section,
+    body.dola-pro-ui.tab-profile #lobby-section,
+    body.dola-pro-ui.tab-games #rooms-section,
+    body.dola-pro-ui.tab-profile #rooms-section,
+    body.dola-pro-ui.tab-games .rooms-list-container,
+    body.dola-pro-ui.tab-profile .rooms-list-container {
+      display: none !important;
+    }
+
+    /* Convert Games & Profile Modals into clean Full-Screen Tab Pages in Lobby */
+    body.dola-pro-ui:not(.in-room) #games-modal,
+    body.dola-pro-ui:not(.in-room) #profile-modal {
+      position: static !important;
+      transform: none !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      max-height: none !important;
+      margin: 0 !important;
+      border-radius: 16px !important;
+      box-shadow: none !important;
+      border: 1px solid #2e2e52 !important;
+      background: #16162a !important;
+      padding-bottom: 16px !important;
+    }
+
+    /* Hide redundant close 'X' buttons when in full-page tab mode */
+    body.dola-pro-ui:not(.in-room) #games-modal .modal-header button:last-child,
+    body.dola-pro-ui:not(.in-room) #profile-modal .modal-header button:last-child {
+      display: none !important;
+    }
+
+    /* Android-style Lobby Bottom Navigation (Safe clearance above phone nav bar) */
     #dola-lobby-nav {
       display: none;
       position: fixed;
       bottom: 0;
       left: 0;
       right: 0;
-      height: 62px;
+      height: 68px;
+      padding-bottom: env(safe-area-inset-bottom, 6px);
       background: #141426;
       border-top: 1px solid #2e2e52;
       z-index: 9980;
       justify-content: space-around;
       align-items: center;
-      box-shadow: 0 -4px 18px rgba(0,0,0,0.65);
+      box-shadow: 0 -4px 18px rgba(0,0,0,0.75);
     }
     .nav-tab-item {
       flex: 1;
@@ -61,10 +97,11 @@
       align-items: center;
       justify-content: center;
       color: #8e8ea8;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: bold;
       cursor: pointer;
       height: 100%;
+      line-height: 1.3;
       transition: 0.2s;
     }
     .nav-tab-item.active {
@@ -72,7 +109,7 @@
     }
     .nav-tab-item .nav-ico {
       font-size: 20px;
-      margin-bottom: 2px;
+      margin-bottom: 3px;
     }
 
     /* Room Bottom Action Bar */
@@ -82,14 +119,16 @@
       bottom: 0;
       left: 0;
       right: 0;
-      height: 56px;
+      height: 62px;
+      padding-bottom: env(safe-area-inset-bottom, 4px);
       background: #141426;
       border-top: 1px solid #2e2e52;
       z-index: 9985;
       justify-content: space-around;
       align-items: center;
-      padding: 0 8px;
-      box-shadow: 0 -4px 18px rgba(0,0,0,0.7);
+      padding-left: 8px;
+      padding-right: 8px;
+      box-shadow: 0 -4px 18px rgba(0,0,0,0.75);
     }
     .room-nav-btn {
       display: flex;
@@ -99,7 +138,7 @@
       background: #23233e;
       border: 1px solid #383860;
       color: #fff;
-      padding: 7px 14px;
+      padding: 8px 14px;
       border-radius: 14px;
       font-size: 12px;
       font-weight: bold;
@@ -114,11 +153,11 @@
       border-color: #82b1ff;
     }
 
-    /* Make Gifts Panel a clean collapsible drawer inside Room */
+    /* Collapsible Gifts Drawer inside Room */
     body.dola-pro-ui .gifts-panel {
       display: none;
       position: fixed !important;
-      bottom: 58px !important;
+      bottom: 64px !important;
       left: 8px !important;
       right: 8px !important;
       z-index: 9984 !important;
@@ -138,15 +177,14 @@
       to { transform: translateY(0); opacity: 1; }
     }
 
-    /* Expand chat box naturally since gifts drawer is hidden by default */
+    /* Expand chat box inside Room */
     body.dola-pro-ui #chat-box {
       height: 195px !important;
       max-height: 34vh !important;
     }
 
-    /* Adjust Combo button position above bottom bar */
     body.dola-pro-ui #dola-combo-btn {
-      bottom: 66px !important;
+      bottom: 72px !important;
     }
   `;
   document.head.appendChild(style);
@@ -191,6 +229,19 @@
   `;
   document.body.appendChild(roomNav);
 
+  // Add Logout button inside Profile section so user can still log out cleanly
+  const profModal = document.getElementById("profile-modal");
+  if (profModal && !document.getElementById("pro-logout-btn")) {
+    const logoutBtn = document.createElement("button");
+    logoutBtn.id = "pro-logout-btn";
+    logoutBtn.innerText = "🚪 تسجيل الخروج من الحساب";
+    logoutBtn.style.cssText = "width:100%;margin-top:14px;padding:10px;background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;border-radius:12px;font-size:12px;font-weight:bold;cursor:pointer;";
+    logoutBtn.onclick = function() {
+      if (typeof logout === "function") logout();
+    };
+    profModal.appendChild(logoutBtn);
+  }
+
   // Add close button inside gifts panel header
   const targetRow = document.getElementById("target-row");
   if (targetRow && !document.getElementById("close-gifts-drawer-btn")) {
@@ -200,6 +251,26 @@
     closeBtn.style.cssText = "margin-right:auto;background:#d32f2f;color:#fff;padding:2px 8px;border-radius:8px;font-size:11px;cursor:pointer;";
     closeBtn.onclick = () => toggleGiftsDrawer(false);
     targetRow.appendChild(closeBtn);
+  }
+
+  function setLobbyElementsVisible(showRooms) {
+    // Automatically hide/show any sibling lobby blocks inside .container
+    const kids = container.children;
+    for (let i = 0; i < kids.length; i++) {
+      const el = kids[i];
+      if (el.id === "dola-slim-top" || el.id === "games-modal" || el.id === "profile-modal" || el.id === "room-section" || el.id === "auth-section") continue;
+      el.style.display = showRooms ? "" : "none";
+    }
+  }
+
+  function updateTabHighlight(tab) {
+    currentLobbyTab = tab;
+    ["rooms", "games", "profile"].forEach(t => {
+      const el = document.getElementById("ltab-" + t);
+      if (el) el.className = (t === tab) ? "nav-tab-item active" : "nav-tab-item";
+    });
+    document.body.classList.remove("tab-rooms", "tab-games", "tab-profile");
+    document.body.classList.add("tab-" + tab);
   }
 
   window.toggleGiftsDrawer = function(forceState) {
@@ -225,31 +296,32 @@
   };
 
   window.switchLobbyTab = function(tab) {
-    ["rooms", "games", "profile"].forEach(t => {
-      const el = document.getElementById("ltab-" + t);
-      if (el) el.className = (t === tab) ? "nav-tab-item active" : "nav-tab-item";
-    });
+    updateTabHighlight(tab);
 
     if (tab === "rooms") {
+      setLobbyElementsVisible(true);
       if (typeof toggleProfileModal === "function") toggleProfileModal(false);
       if (typeof toggleGamesModal === "function") toggleGamesModal(false);
     } else if (tab === "games") {
+      setLobbyElementsVisible(false);
       if (typeof toggleProfileModal === "function") toggleProfileModal(false);
       if (typeof toggleGamesModal === "function") toggleGamesModal(true);
     } else if (tab === "profile") {
+      setLobbyElementsVisible(false);
       if (typeof toggleGamesModal === "function") toggleGamesModal(false);
       if (typeof toggleProfileModal === "function") toggleProfileModal(true);
     }
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Keep UI state synced (Login vs Lobby vs Inside Room)
+  // Sync UI state continuously
   setInterval(() => {
     try {
       const isLoggedIn = (typeof userId !== "undefined" && !!userId);
       const inRoom = (typeof activeRoomId !== "undefined" && !!activeRoomId);
 
       if (!isLoggedIn) {
-        document.body.classList.remove("dola-pro-ui");
+        document.body.classList.remove("dola-pro-ui", "in-room");
         slimTop.style.display = "none";
         lobbyNav.style.display = "none";
         roomNav.style.display = "none";
@@ -263,6 +335,7 @@
       }
 
       if (inRoom) {
+        document.body.classList.add("in-room");
         slimTop.style.display = "none";
         lobbyNav.style.display = "none";
         roomNav.style.display = "flex";
@@ -278,11 +351,22 @@
           }
         }
       } else {
+        document.body.classList.remove("in-room");
         slimTop.style.display = "flex";
         lobbyNav.style.display = "flex";
         roomNav.style.display = "none";
         toggleGiftsDrawer(false);
+
+        // Keep bottom tab highlight in sync if modals were closed externally
+        const gMod = document.getElementById("games-modal");
+        const pMod = document.getElementById("profile-modal");
+        const gOpen = gMod && gMod.style.display === "block";
+        const pOpen = pMod && pMod.style.display === "block";
+        if (!gOpen && !pOpen && currentLobbyTab !== "rooms") {
+          updateTabHighlight("rooms");
+          setLobbyElementsVisible(true);
+        }
       }
     } catch (e) {}
-  }, 400);
+  }, 350);
 })();
