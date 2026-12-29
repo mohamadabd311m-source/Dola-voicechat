@@ -1,4 +1,4 @@
-// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v2)
+// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v3)
 (function() {
   let currentLobbyTab = "rooms";
 
@@ -74,7 +74,13 @@
       display: none !important;
     }
 
-    /* Android-style Lobby Bottom Navigation (Safe clearance above phone nav bar) */
+    /* Hide old bulky mic controls inside room (replaced by clean bottom bar) */
+    body.dola-pro-ui #mic-controls,
+    body.dola-pro-ui .mic-controls {
+      display: none !important;
+    }
+
+    /* Android-style Lobby Bottom Navigation */
     #dola-lobby-nav {
       display: none;
       position: fixed;
@@ -126,23 +132,30 @@
       z-index: 9985;
       justify-content: space-around;
       align-items: center;
-      padding-left: 8px;
-      padding-right: 8px;
+      padding-left: 6px;
+      padding-right: 6px;
+      gap: 6px;
       box-shadow: 0 -4px 18px rgba(0,0,0,0.75);
     }
     .room-nav-btn {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 5px;
+      gap: 4px;
       background: #23233e;
       border: 1px solid #383860;
       color: #fff;
-      padding: 8px 14px;
+      padding: 8px 11px;
       border-radius: 14px;
       font-size: 12px;
       font-weight: bold;
       cursor: pointer;
+      white-space: nowrap;
+    }
+    .room-nav-btn.leave-mic-btn {
+      background: #3a1c24;
+      border-color: #ff5252;
+      color: #ff8a80;
     }
     .room-nav-btn.gift-trigger {
       background: linear-gradient(90deg, #ff8f00, #ff0055);
@@ -179,8 +192,8 @@
 
     /* Expand chat box inside Room */
     body.dola-pro-ui #chat-box {
-      height: 195px !important;
-      max-height: 34vh !important;
+      height: 225px !important;
+      max-height: 39vh !important;
     }
 
     body.dola-pro-ui #dola-combo-btn {
@@ -219,17 +232,18 @@
   `;
   document.body.appendChild(lobbyNav);
 
-  // Create Room Bottom Nav
+  // Create Room Bottom Nav (with Mic Mute + Leave Seat + Gifts + Games)
   const roomNav = document.createElement("div");
   roomNav.id = "dola-room-nav";
   roomNav.innerHTML = `
     <div class="room-nav-btn" id="rnav-mic-btn" onclick="triggerRoomMicToggle()">🎤 المايك</div>
+    <div class="room-nav-btn leave-mic-btn" id="rnav-leave-mic" style="display:none;" onclick="triggerRoomLeaveSeat()">⬇ نزول</div>
     <div class="room-nav-btn gift-trigger" onclick="toggleGiftsDrawer()">🎁 الهدايا</div>
     <div class="room-nav-btn game-trigger" onclick="toggleGamesModal(true)">🎮 الألعاب</div>
   `;
   document.body.appendChild(roomNav);
 
-  // Add Logout button inside Profile section so user can still log out cleanly
+  // Add Logout button inside Profile section
   const profModal = document.getElementById("profile-modal");
   if (profModal && !document.getElementById("pro-logout-btn")) {
     const logoutBtn = document.createElement("button");
@@ -242,23 +256,50 @@
     profModal.appendChild(logoutBtn);
   }
 
-  // Add close button inside gifts panel header
+  // Add Coins Counter & Close Button inside Gifts Drawer header
   const targetRow = document.getElementById("target-row");
-  if (targetRow && !document.getElementById("close-gifts-drawer-btn")) {
-    const closeBtn = document.createElement("span");
-    closeBtn.id = "close-gifts-drawer-btn";
-    closeBtn.innerText = "✖";
-    closeBtn.style.cssText = "margin-right:auto;background:#d32f2f;color:#fff;padding:2px 8px;border-radius:8px;font-size:11px;cursor:pointer;";
-    closeBtn.onclick = () => toggleGiftsDrawer(false);
-    targetRow.appendChild(closeBtn);
+  if (targetRow) {
+    if (!document.getElementById("gifts-drawer-coins")) {
+      const coinsBadge = document.createElement("span");
+      coinsBadge.id = "gifts-drawer-coins";
+      coinsBadge.style.cssText = "margin-right:auto;background:rgba(255,215,0,0.16);border:1px solid #ffd700;color:#ffd700;padding:2px 9px;border-radius:12px;font-size:11px;font-weight:bold;white-space:nowrap;";
+      coinsBadge.innerHTML = `🪙 <span id="drawer-coins-val">0</span>`;
+      targetRow.appendChild(coinsBadge);
+    }
+    if (!document.getElementById("close-gifts-drawer-btn")) {
+      const closeBtn = document.createElement("span");
+      closeBtn.id = "close-gifts-drawer-btn";
+      closeBtn.innerText = "✖";
+      closeBtn.style.cssText = "margin-right:6px;background:#d32f2f;color:#fff;padding:2px 8px;border-radius:8px;font-size:11px;cursor:pointer;";
+      closeBtn.onclick = () => toggleGiftsDrawer(false);
+      targetRow.appendChild(closeBtn);
+    }
   }
 
   function setLobbyElementsVisible(showRooms) {
-    // Automatically hide/show any sibling lobby blocks inside .container
+    // Only toggle the actual lobby wrapper/children safely without touching auth-screen
+    const lobbyWrap = document.getElementById("lobby-section") || document.getElementById("rooms-section");
+    if (lobbyWrap) {
+      lobbyWrap.style.display = showRooms ? "" : "none";
+      return;
+    }
     const kids = container.children;
     for (let i = 0; i < kids.length; i++) {
       const el = kids[i];
-      if (el.id === "dola-slim-top" || el.id === "games-modal" || el.id === "profile-modal" || el.id === "room-section" || el.id === "auth-section") continue;
+      const id = el.id || "";
+      // Never touch login/auth elements or modals or room container
+      if (
+        id === "dola-slim-top" ||
+        id === "games-modal" ||
+        id === "profile-modal" ||
+        id === "room-section" ||
+        id.indexOf("auth") !== -1 ||
+        id.indexOf("login") !== -1 ||
+        el.querySelector("#login-user") ||
+        el.querySelector("input[type='password']")
+      ) {
+        continue;
+      }
       el.style.display = showRooms ? "" : "none";
     }
   }
@@ -279,6 +320,8 @@
     const willOpen = (typeof forceState === "boolean") ? forceState : !panel.classList.contains("drawer-open");
     if (willOpen) {
       panel.classList.add("drawer-open");
+      const dCoins = document.getElementById("drawer-coins-val");
+      if (dCoins && typeof currentCoins !== "undefined") dCoins.innerText = currentCoins;
       if (typeof renderSeatsAndTargets === "function") renderSeatsAndTargets();
     } else {
       panel.classList.remove("drawer-open");
@@ -292,6 +335,15 @@
     }
     if (typeof toggleMute === "function") {
       toggleMute();
+    }
+  };
+
+  window.triggerRoomLeaveSeat = function() {
+    if (typeof mySeat === "undefined" || !mySeat) return;
+    if (typeof leaveSeat === "function") {
+      leaveSeat();
+    } else if (typeof clickSeat === "function") {
+      clickSeat(mySeat);
     }
   };
 
@@ -329,9 +381,11 @@
       }
 
       document.body.classList.add("dola-pro-ui");
-      const coinsEl = document.getElementById("slim-coins-val");
-      if (coinsEl && typeof currentCoins !== "undefined") {
-        coinsEl.innerText = currentCoins;
+      if (typeof currentCoins !== "undefined") {
+        const coinsEl = document.getElementById("slim-coins-val");
+        if (coinsEl) coinsEl.innerText = currentCoins;
+        const dCoins = document.getElementById("drawer-coins-val");
+        if (dCoins) dCoins.innerText = currentCoins;
       }
 
       if (inRoom) {
@@ -341,13 +395,16 @@
         roomNav.style.display = "flex";
 
         const micBtn = document.getElementById("rnav-mic-btn");
-        if (micBtn) {
+        const leaveBtn = document.getElementById("rnav-leave-mic");
+        if (micBtn && leaveBtn) {
           if (typeof mySeat !== "undefined" && mySeat) {
             micBtn.innerText = (typeof isMuted !== "undefined" && isMuted) ? "🔇 مكتوم" : "🎤 مفتوح";
             micBtn.style.borderColor = (typeof isMuted !== "undefined" && isMuted) ? "#ff5252" : "#00e676";
+            leaveBtn.style.display = "flex";
           } else {
             micBtn.innerText = "🎤 اصعد مايك";
             micBtn.style.borderColor = "#383860";
+            leaveBtn.style.display = "none";
           }
         }
       } else {
@@ -357,7 +414,6 @@
         roomNav.style.display = "none";
         toggleGiftsDrawer(false);
 
-        // Keep bottom tab highlight in sync if modals were closed externally
         const gMod = document.getElementById("games-modal");
         const pMod = document.getElementById("profile-modal");
         const gOpen = gMod && gMod.style.display === "block";
