@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Owner Controls, True Full-Screen Wallpaper & Auto-Cleanup (room_admin.js)
+// Dola VoiceChat - Room Owner Controls, Full-Screen Wallpaper & Auto-Cleanup (room_admin.js)
 (function() {
   let roomLocks = {};
   let adminDrawerOpen = false;
@@ -31,7 +31,6 @@
 
   const style = document.createElement("style");
   style.innerHTML = `
-    /* True Full-Screen Fixed Wallpaper covering the entire screen without scrolling gaps */
     #dola-room-wallpaper {
       display: none;
       position: fixed;
@@ -44,7 +43,7 @@
       background-size: cover;
       background-position: center center;
       background-repeat: no-repeat;
-      z-index: 0 !important;
+      z-index: 1 !important;
       pointer-events: none;
     }
     #dola-room-wallpaper::after {
@@ -54,7 +53,6 @@
       background: rgba(8, 8, 18, 0.35);
     }
 
-    /* Make ALL outer and inner room cards completely transparent when wallpaper is active */
     html.has-room-wallpaper,
     body.has-room-wallpaper {
       background: transparent !important;
@@ -68,16 +66,24 @@
       background-color: transparent !important;
       box-shadow: none !important;
       border-color: transparent !important;
-      position: relative;
-      z-index: 2 !important;
+      position: relative !important;
+      z-index: 10 !important;
     }
+    /* Explicit high z-index for ALL room controls above wallpaper */
     body.has-room-wallpaper .room-header {
-      background: rgba(15, 15, 30, 0.55) !important;
+      position: relative !important;
+      z-index: 25 !important;
+      background: rgba(15, 15, 30, 0.58) !important;
       border-radius: 14px;
       padding: 6px 10px !important;
     }
-    /* Transparent chat box with zero blur */
+    body.has-room-wallpaper #mics-grid {
+      position: relative !important;
+      z-index: 20 !important;
+    }
     body.has-room-wallpaper #chat-box {
+      position: relative !important;
+      z-index: 20 !important;
       background: transparent !important;
       background-color: transparent !important;
       backdrop-filter: none !important;
@@ -86,18 +92,19 @@
       box-shadow: none !important;
     }
     body.has-room-wallpaper .chat-input-row {
+      position: relative !important;
+      z-index: 30 !important;
       background: transparent !important;
     }
     body.has-room-wallpaper #chat-input {
-      background: rgba(15, 15, 30, 0.72) !important;
-      border: 1px solid rgba(255, 255, 255, 0.28) !important;
+      background: rgba(15, 15, 30, 0.75) !important;
+      border: 1px solid rgba(255, 255, 255, 0.3) !important;
       color: #fff !important;
     }
     body.has-room-wallpaper .mic-seat {
       text-shadow: 0 1px 4px rgba(0,0,0,0.95);
     }
 
-    /* Seat Lock & Voice Lock visual indicators */
     .mic-circle.seat-locked {
       border: 2px dashed #ff5252 !important;
       background: rgba(211, 47, 47, 0.22) !important;
@@ -120,14 +127,12 @@
       z-index: 5;
     }
 
-    /* Room Admin Bottom Button */
     .room-nav-btn.admin-trigger {
       background: linear-gradient(90deg, #4527a0, #7b1fa2);
       border-color: #ce93d8;
       display: none;
     }
 
-    /* Collapsible Admin Drawer */
     #dola-admin-drawer {
       display: none;
       position: fixed;
@@ -196,7 +201,6 @@
       color: #69f0ae;
     }
 
-    /* Seat Context & Wallpaper Popup Modal */
     #seat-admin-popup,
     #room-bg-popup {
       display: none;

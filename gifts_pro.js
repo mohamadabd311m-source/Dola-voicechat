@@ -40,7 +40,6 @@
       transform: scale(1.05);
     }
 
-    /* Gift Quantity Multiplier Bar (x1, x7, x17, x77, Custom Pencil) */
     #dola-qty-bar {
       display: flex !important;
       align-items: center;
@@ -48,7 +47,7 @@
       gap: 5px;
       margin: 6px 0 8px 0;
       padding: 4px;
-      background: rgba(14, 14, 28, 0.9);
+      background: rgba(14, 14, 28, 0.92);
       border: 1px solid #35355e;
       border-radius: 12px;
       width: 100%;
@@ -75,7 +74,6 @@
       box-shadow: 0 0 8px rgba(255, 215, 0, 0.45);
     }
 
-    /* Floating Combo Button above Gift Drawer */
     #dola-combo-btn {
       position: fixed;
       bottom: 85px;
@@ -113,7 +111,6 @@
       pointer-events: none;
     }
 
-    /* Flying Gift Emoji above everything */
     .flying-gift-item {
       position: fixed;
       font-size: 38px;
@@ -123,7 +120,6 @@
       transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.85s ease-in;
     }
 
-    /* Combo Top Banner */
     #combo-float-banner {
       position: fixed;
       top: 135px;
