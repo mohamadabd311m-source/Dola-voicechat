@@ -1,4 +1,4 @@
-// Dola VoiceChat - Pro Gifts (0ms Instant Combo, Clean Single-Line Chat Update, No UI Flicker, 50% Receiver Payout)
+// Dola VoiceChat - Pro Gifts (0ms Instant Combo, Smooth Monotonic Hearts, Clean Single-Line Chat Update, 50% Receiver Payout)
 (function() {
   let seatHearts = {};
   let prevSeatOccupants = {};
@@ -564,7 +564,6 @@
       return alert(`❌ رصيدك لا يكفي! التكلفة الإجمالية: ${totalCost.toLocaleString()} كوينز`);
     }
 
-    // Continue the same combo chain whether user taps the floating combo button OR taps the same gift card repeatedly
     const targetSig = targets.map(t => t.uid).join(",");
     const isSameComboChain = activeComboMsgKey &&
       comboCount > 0 &&
@@ -584,12 +583,16 @@
 
     const singleTargetCost = price * currentQty;
     const receiverSharePerTarget = Math.floor(singleTargetCost * 0.50);
+    const updatedHeartsSnapshot = {};
+
     for (const t of targets) {
       if (t.uid === userId) {
         liveCoins += receiverSharePerTarget;
       }
       flyGiftAnimation(icon, t.seat, currentQty);
-      seatHearts[t.uid] = (seatHearts[t.uid] || 0) + singleTargetCost;
+      const nextHeartVal = (seatHearts[t.uid] || 0) + singleTargetCost;
+      seatHearts[t.uid] = nextHeartVal;
+      updatedHeartsSnapshot[t.uid] = nextHeartVal;
     }
 
     updateAllCoinsDisplays(liveCoins, liveXp);
@@ -620,7 +623,6 @@
       time: Date.now()
     };
 
-    // Write x1 immediately, and debounce rapid combo updates so only the latest count overwrites the exact same row
     if (currentComboNum === 1) {
       fbSet(`rooms/${roomSnapshot}/chat/${msgKeyForThisChain}`, chatPayload)
         .then(() => { if (typeof loadChat === "function") loadChat(); })
@@ -694,7 +696,10 @@
           fbSet("admin/houseProfit", (adminData.houseProfit || 0) + houseShare),
           fbSet("admin/prizePool", Math.max(0, pool)),
           ...receiverUpdates,
-          ...targetsSnapshot.map(t => fbSet(`rooms/${roomSnapshot}/hearts/${t.uid}`, seatHearts[t.uid] || singleTargetCost))
+          ...targetsSnapshot.map(t => {
+            const valToSave = Math.max(seatHearts[t.uid] || 0, updatedHeartsSnapshot[t.uid] || 0);
+            return fbSet(`rooms/${roomSnapshot}/hearts/${t.uid}`, valToSave);
+          })
         ]);
 
         lastFirebaseSyncTime = Date.now();
@@ -761,33 +766,36 @@
 
     checkAndResetLeftSeatHearts();
 
-    const remoteHearts = await fbGet(`rooms/${activeRoomId}/hearts`);
-    const activeUids = new Set();
-    for (let i = 1; i <= 8; i++) {
-      const occ = seatsData && seatsData["seat_" + i];
-      if (occ && occ.uid) activeUids.add(occ.uid);
-    }
+    // Only pull remote hearts when local combo queue is completely idle so local taps never revert
+    if (pendingQueueCount === 0 && comboCount === 0) {
+      const remoteHearts = await fbGet(`rooms/${activeRoomId}/hearts`);
+      const activeUids = new Set();
+      for (let i = 1; i <= 8; i++) {
+        const occ = seatsData && seatsData["seat_" + i];
+        if (occ && occ.uid) activeUids.add(occ.uid);
+      }
 
-    let changed = false;
-    if (remoteHearts) {
-      for (const [uid, val] of Object.entries(remoteHearts)) {
+      let changed = false;
+      if (remoteHearts) {
+        for (const [uid, val] of Object.entries(remoteHearts)) {
+          if (!activeUids.has(uid)) {
+            delete seatHearts[uid];
+            fbSet(`rooms/${activeRoomId}/hearts/${uid}`, null).catch(() => {});
+            changed = true;
+          } else if (typeof val === "number" && val > (seatHearts[uid] || 0)) {
+            seatHearts[uid] = val;
+            changed = true;
+          }
+        }
+      }
+      for (const uid of Object.keys(seatHearts)) {
         if (!activeUids.has(uid)) {
           delete seatHearts[uid];
-          fbSet(`rooms/${activeRoomId}/hearts/${uid}`, null).catch(() => {});
-          changed = true;
-        } else if (seatHearts[uid] !== val) {
-          seatHearts[uid] = val;
           changed = true;
         }
       }
+      if (changed) renderHeartsBadgesOnSeats();
     }
-    for (const uid of Object.keys(seatHearts)) {
-      if (!activeUids.has(uid)) {
-        delete seatHearts[uid];
-        changed = true;
-      }
-    }
-    if (changed) renderHeartsBadgesOnSeats();
 
     const chatData = await fbGet(`rooms/${activeRoomId}/chat`);
     if (chatData) {
