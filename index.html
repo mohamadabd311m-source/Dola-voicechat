@@ -573,15 +573,6 @@
       }
       if (mySeat === seatNum) return;
 
-      // طلب إذن المايكروفون الحقيقي من المتصفح فوراً
-      try {
-        const testStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-        testStream.getTracks().forEach(t => t.stop());
-      } catch (err) {
-        alert("⚠️ المتصفح منع الوصول للمايكروفون! يرجى الضغط على أيقونة القفل بجانب رابط الموقع في الأعلى وتفعيل إذن (الميكروفون) لتتمكن من التحدث.");
-        return;
-      }
-
       if (mySeat) await fbSet("rooms/" + activeRoomId + "/seats/seat_" + mySeat, null);
 
       mySeat = seatNum;
@@ -631,7 +622,8 @@
         zg.startPublishingStream("stream_" + userId, localStream);
         showToast("🎙️ أنت الآن على الهواء بالصوت!");
       } catch (e) {
-        showToast("⚠️ تعذر بث الصوت، تأكد من صلاحية المايكروفون.");
+        const errDetail = (e && e.code) ? ("كود: " + e.code) : (e && e.message ? e.message : String(e));
+        showToast("⚠️ تعذر فتح المايك (" + errDetail + ")");
       }
     }
 
