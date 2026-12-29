@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Owner Controls, Full-Screen Wallpapers & Auto-Cleanup (room_admin.js)
+// Dola VoiceChat - Room Owner Controls, Direct Container Wallpaper & Auto-Cleanup (room_admin.js)
 (function() {
   let roomLocks = {};
   let adminDrawerOpen = false;
@@ -31,67 +31,41 @@
 
   const style = document.createElement("style");
   style.innerHTML = `
-    /* Full-Screen Room Wallpaper Layer behind EVERYTHING (z-index: -1) */
-    #dola-room-wallpaper {
-      display: none;
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      background-size: cover;
-      background-position: center;
-      background-repeat: no-repeat;
-      z-index: -1 !important;
-      pointer-events: none;
-      transition: background-image 0.35s ease;
-    }
-    #dola-room-wallpaper::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background: rgba(8, 8, 18, 0.38);
-    }
-
-    /* Keep HTML/Body transparent when wallpaper is active while keeping all UI controls visible above it */
-    html.has-room-wallpaper,
+    /* Direct Full-Screen Wallpaper applied to body & transparent inner room containers */
     body.has-room-wallpaper {
-      background: transparent !important;
+      min-height: 100vh !important;
+      background-size: cover !important;
+      background-position: center center !important;
+      background-repeat: no-repeat !important;
+      background-attachment: fixed !important;
     }
     body.has-room-wallpaper .container,
     body.has-room-wallpaper #room-section {
       background: transparent !important;
-      position: relative;
-      z-index: 2 !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+      border: none !important;
     }
     body.has-room-wallpaper .room-header {
-      position: relative;
-      z-index: 10 !important;
-      background: rgba(15, 15, 30, 0.58) !important;
+      background: rgba(15, 15, 30, 0.55) !important;
       border-radius: 14px;
       padding: 6px 10px !important;
     }
-    body.has-room-wallpaper #mics-grid {
-      position: relative;
-      z-index: 8 !important;
-    }
     /* Completely transparent chat box with NO blur box */
     body.has-room-wallpaper #chat-box {
-      position: relative;
-      z-index: 8 !important;
       background: transparent !important;
+      background-color: transparent !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
       border: none !important;
       box-shadow: none !important;
     }
     body.has-room-wallpaper .chat-input-row {
-      position: relative;
-      z-index: 15 !important;
       background: transparent !important;
     }
     body.has-room-wallpaper #chat-input {
       background: rgba(15, 15, 30, 0.72) !important;
-      border: 1px solid rgba(255, 255, 255, 0.25) !important;
+      border: 1px solid rgba(255, 255, 255, 0.28) !important;
       color: #fff !important;
     }
     body.has-room-wallpaper .mic-seat {
@@ -307,10 +281,9 @@
   `;
   document.head.appendChild(style);
 
-  // Create Full-Screen Wallpaper Div
-  const wallDiv = document.createElement("div");
-  wallDiv.id = "dola-room-wallpaper";
-  document.body.insertBefore(wallDiv, document.body.firstChild);
+  // Remove old wallpaper overlay if left over
+  const oldWall = document.getElementById("dola-room-wallpaper");
+  if (oldWall) oldWall.remove();
 
   // Create Admin Drawer
   const adminDrawer = document.createElement("div");
@@ -378,25 +351,22 @@
   function applyWallpaperVisual(bgVal) {
     if (!bgVal) {
       currentAppliedBg = "";
-      wallDiv.style.display = "none";
-      wallDiv.style.backgroundImage = "none";
-      document.documentElement.classList.remove("has-room-wallpaper");
       document.body.classList.remove("has-room-wallpaper");
+      document.body.style.removeProperty("background");
+      document.body.style.removeProperty("background-image");
       return;
     }
     currentAppliedBg = bgVal;
-    if (bgVal.startsWith("http://") || bgVal.startsWith("https://") || bgVal.startsWith("data:image/")) {
-      wallDiv.style.background = "";
-      wallDiv.style.backgroundImage = `url("${bgVal}")`;
-      wallDiv.style.backgroundSize = "cover";
-      wallDiv.style.backgroundPosition = "center";
-    } else {
-      wallDiv.style.backgroundImage = "none";
-      wallDiv.style.background = bgVal;
-    }
-    wallDiv.style.display = "block";
-    document.documentElement.classList.add("has-room-wallpaper");
     document.body.classList.add("has-room-wallpaper");
+    if (bgVal.startsWith("http://") || bgVal.startsWith("https://") || bgVal.startsWith("data:image/")) {
+      document.body.style.setProperty(
+        "background",
+        `linear-gradient(rgba(10, 10, 22, 0.38), rgba(10, 10, 22, 0.45)), url("${bgVal}") center center / cover no-repeat fixed`,
+        "important"
+      );
+    } else {
+      document.body.style.setProperty("background", bgVal, "important");
+    }
   }
 
   window.openRoomWallpaperModal = function() {

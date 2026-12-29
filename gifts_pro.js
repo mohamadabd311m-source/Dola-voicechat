@@ -2,7 +2,7 @@
 (function() {
   let seatHearts = {};
   let sendAllMode = false;
-  let giftQty = 1; // Persistent last chosen multiplier (x1, x7, x17, x77, or custom)
+  let giftQty = 1;
   let comboCount = 0;
   let comboTimer = null;
   let lastComboPayload = null;
@@ -42,19 +42,21 @@
 
     /* Gift Quantity Multiplier Bar (x1, x7, x17, x77, Custom Pencil) */
     #dola-qty-bar {
-      display: flex;
+      display: flex !important;
       align-items: center;
       justify-content: space-between;
       gap: 5px;
       margin: 6px 0 8px 0;
       padding: 4px;
-      background: rgba(14, 14, 28, 0.85);
+      background: rgba(14, 14, 28, 0.9);
       border: 1px solid #35355e;
       border-radius: 12px;
+      width: 100%;
+      box-sizing: border-box;
     }
     .qty-pill-btn {
       flex: 1;
-      padding: 5px 4px;
+      padding: 6px 4px;
       border-radius: 8px;
       border: 1px solid #3c3c66;
       background: #1e1e38;
@@ -152,7 +154,7 @@
   comboBtn.innerHTML = `
     <div class="combo-ring"></div>
     <span style="font-size:15px;text-shadow:0 2px 4px #000;">كومبو</span>
-    <span id="combo-count-txt" style="font-size:17px;color:#fff;text-shadow:0 2px 4px #000;">x1</span>
+    <span id="combo-count-txt" style="font-size:14px;color:#fff;text-shadow:0 2px 4px #000;">x1</span>
   `;
   document.body.appendChild(comboBtn);
 
@@ -160,12 +162,12 @@
   comboBanner.id = "combo-float-banner";
   document.body.appendChild(comboBanner);
 
-  // Inject Quantity Multiplier Bar inside .gift-panel
+  // Inject Quantity Multiplier Bar reliably into whichever container holds the gifts
   function ensureQtyBar() {
-    const giftPanel = document.querySelector(".gift-panel");
-    const giftGrid = document.querySelector(".gift-grid");
-    if (!giftPanel || !giftGrid) return;
     if (document.getElementById("dola-qty-bar")) return;
+    const targetBar = document.getElementById("target-bar");
+    const giftGrid = document.querySelector(".gift-grid");
+    const giftPanel = document.querySelector(".gift-panel") || document.getElementById("dola-gifts-drawer");
 
     const qtyBar = document.createElement("div");
     qtyBar.id = "dola-qty-bar";
@@ -176,7 +178,14 @@
       <div class="qty-pill-btn" data-qty="77" onclick="setDolaGiftQty(77)">x77</div>
       <div class="qty-pill-btn" id="qty-custom-btn" data-qty="custom" onclick="promptCustomGiftQty()">✏️</div>
     `;
-    giftPanel.insertBefore(qtyBar, giftGrid);
+
+    if (giftGrid && giftGrid.parentNode) {
+      giftGrid.parentNode.insertBefore(qtyBar, giftGrid);
+    } else if (targetBar && targetBar.parentNode) {
+      targetBar.parentNode.insertBefore(qtyBar, targetBar.nextSibling);
+    } else if (giftPanel) {
+      giftPanel.appendChild(qtyBar);
+    }
   }
 
   function updateQtyBarUI() {
@@ -258,6 +267,7 @@
   window.renderSeatsAndTargets = function() {
     if (origRenderSeats) origRenderSeats();
     ensureQtyBar();
+    updateQtyBarUI();
 
     const seatEls = document.querySelectorAll("#mics-grid .mic-seat");
     const targetBar = document.getElementById("target-bar");
@@ -311,7 +321,7 @@
   function activateCombo(payload) {
     lastComboPayload = payload;
     comboCount++;
-    document.getElementById("combo-count-txt").innerText = `x${comboCount} (×${payload.qty})`;
+    document.getElementById("combo-count-txt").innerText = payload.qty > 1 ? `x${comboCount} (×${payload.qty})` : `x${comboCount}`;
     comboBtn.style.display = "flex";
 
     clearTimeout(comboTimer);
@@ -328,7 +338,6 @@
     window.sendGift(p.giftName, p.icon, p.price, true, p.qty);
   };
 
-  // Override sendGift to support Gift Quantity Multipliers (x1, x7, x17, x77, custom) & Multiplied Strip Wins
   window.sendGift = async function(giftName, icon, price, fromCombo = false, forcedQty = null) {
     if (!activeRoomId) return;
     if (!fromCombo) {
@@ -363,7 +372,6 @@
     let newCoins = (userObj.coins || 0) - totalCost;
     let newXp = (userObj.xp || 0) + totalCost;
 
-    // House Pool & Scaled Multiplier Luck (Base multiplier * currentQty)
     let adminData = (await fbGet("admin")) || { rtp: 85, houseProfit: 0, prizePool: 5000 };
     let rtp = adminData.rtp || 85;
     let pool = adminData.prizePool || 0;
@@ -380,7 +388,6 @@
       baseMult = 2;
     }
 
-    // Effective displayed & rewarded strip multiplier scales with currentQty!
     let effectiveStripMult = baseMult * currentQty;
     if (baseMult > 0) {
       winCoins = totalCost * baseMult;
@@ -394,7 +401,6 @@
     await fbSet("users/" + userId + "/xp", newXp);
     updateBalanceUI(newCoins, newXp);
 
-    // Fly gifts & add hearts multiplied by currentQty
     const heartsPerTarget = price * currentQty;
     for (const t of targets) {
       flyGiftAnimation(icon, t.seat, currentQty);
@@ -427,8 +433,8 @@
     loadChat();
   };
 
-  // Sync hearts & remote animations
   setInterval(async () => {
+    ensureQtyBar();
     if (!activeRoomId) {
       seatHearts = {};
       comboBtn.style.display = "none";
