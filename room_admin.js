@@ -4,9 +4,8 @@
   let adminDrawerOpen = false;
   let lastNoticeTime = 0;
   let currentAppliedBg = "";
-  let emptySinceMap = {}; // { roomId: timestamp }
+  let emptySinceMap = {};
 
-  // 4 Lightweight high-contrast SVG/CSS preset wallpapers (instant load, zero external failures)
   const PRESET_BACKGROUNDS = [
     {
       name: "🌌 مجرة ليلية",
@@ -32,7 +31,7 @@
 
   const style = document.createElement("style");
   style.innerHTML = `
-    /* Full-Screen Room Wallpaper Layer */
+    /* Full-Screen Room Wallpaper Layer behind EVERYTHING (z-index: -1) */
     #dola-room-wallpaper {
       display: none;
       position: fixed;
@@ -42,18 +41,19 @@
       background-size: cover;
       background-position: center;
       background-repeat: no-repeat;
-      z-index: 0;
+      z-index: -1 !important;
       pointer-events: none;
-      transition: background-image 0.4s ease;
+      transition: background-image 0.35s ease;
     }
     #dola-room-wallpaper::after {
       content: "";
       position: absolute;
       inset: 0;
-      background: rgba(10, 10, 20, 0.42);
+      background: rgba(8, 8, 18, 0.38);
     }
 
-    /* Make room containers transparent when custom wallpaper is active */
+    /* Keep HTML/Body transparent when wallpaper is active while keeping all UI controls visible above it */
+    html.has-room-wallpaper,
     body.has-room-wallpaper {
       background: transparent !important;
     }
@@ -61,16 +61,41 @@
     body.has-room-wallpaper #room-section {
       background: transparent !important;
       position: relative;
-      z-index: 2;
+      z-index: 2 !important;
     }
+    body.has-room-wallpaper .room-header {
+      position: relative;
+      z-index: 10 !important;
+      background: rgba(15, 15, 30, 0.58) !important;
+      border-radius: 14px;
+      padding: 6px 10px !important;
+    }
+    body.has-room-wallpaper #mics-grid {
+      position: relative;
+      z-index: 8 !important;
+    }
+    /* Completely transparent chat box with NO blur box */
     body.has-room-wallpaper #chat-box {
-      background: rgba(14, 14, 28, 0.45) !important;
-      backdrop-filter: blur(4px);
-      -webkit-backdrop-filter: blur(4px);
-      border-color: rgba(255, 255, 255, 0.16) !important;
+      position: relative;
+      z-index: 8 !important;
+      background: transparent !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    body.has-room-wallpaper .chat-input-row {
+      position: relative;
+      z-index: 15 !important;
+      background: transparent !important;
+    }
+    body.has-room-wallpaper #chat-input {
+      background: rgba(15, 15, 30, 0.72) !important;
+      border: 1px solid rgba(255, 255, 255, 0.25) !important;
+      color: #fff !important;
     }
     body.has-room-wallpaper .mic-seat {
-      text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+      text-shadow: 0 1px 4px rgba(0,0,0,0.95);
     }
 
     /* Seat Lock & Voice Lock visual indicators */
@@ -355,6 +380,7 @@
       currentAppliedBg = "";
       wallDiv.style.display = "none";
       wallDiv.style.backgroundImage = "none";
+      document.documentElement.classList.remove("has-room-wallpaper");
       document.body.classList.remove("has-room-wallpaper");
       return;
     }
@@ -369,6 +395,7 @@
       wallDiv.style.background = bgVal;
     }
     wallDiv.style.display = "block";
+    document.documentElement.classList.add("has-room-wallpaper");
     document.body.classList.add("has-room-wallpaper");
   }
 
@@ -405,7 +432,6 @@
     if (typeof showToast === "function") showToast("✅ تم تطبيق صورة الخلفية للجميع");
   };
 
-  // Compress gallery image cleanly to lightweight JPEG (~65KB) so Firebase stays fast
   window.handleGalleryBgUpload = function(inputEl) {
     if (!activeRoomId || !isRoomOwner()) return;
     const file = inputEl.files && inputEl.files[0];
@@ -450,7 +476,6 @@
     if (typeof showToast === "function") showToast("🔄 تمت استعادة الخلفية الافتراضية");
   };
 
-  // Inject Admin button into #dola-room-nav
   function ensureAdminNavButton() {
     const nav = document.getElementById("dola-room-nav");
     if (!nav) return;
@@ -708,7 +733,6 @@
     }
   };
 
-  // Hook enterRoom & leaveRoom for Presence + Wallpaper sync
   const origEnterRoom = window.enterRoom;
   if (typeof origEnterRoom === "function") {
     window.enterRoom = async function(roomId, roomName, roomOwner) {
@@ -747,7 +771,6 @@
     }
   });
 
-  // Real-time Room Sync (Locks, Wallpaper, Presence Heartbeat, Enforcement)
   setInterval(async () => {
     try {
       ensureAdminNavButton();
@@ -757,18 +780,15 @@
         return;
       }
 
-      // Send presence heartbeat
       if (typeof userId !== "undefined" && userId) {
         fbSet("rooms/" + activeRoomId + "/presence/" + userId, Date.now()).catch(() => {});
       }
 
-      // Sync room wallpaper for all users
       const remoteBg = (await fbGet("rooms/" + activeRoomId + "/wallpaper")) || "";
       if (remoteBg !== currentAppliedBg) {
         applyWallpaperVisual(remoteBg);
       }
 
-      // Sync room locks
       const latestLocks = (await fbGet("rooms/" + activeRoomId + "/locks")) || {};
       const locksChanged = JSON.stringify(latestLocks) !== JSON.stringify(roomLocks);
       roomLocks = latestLocks;
@@ -776,7 +796,6 @@
         renderSeatsAndTargets();
       }
 
-      // Check kick status
       if (!isRoomOwner() && typeof userId !== "undefined" && userId) {
         const kickTime = await fbGet("rooms/" + activeRoomId + "/kicked/" + userId);
         if (kickTime && (Date.now() - kickTime < 30 * 60 * 1000)) {
@@ -786,7 +805,6 @@
         }
       }
 
-      // Enforce seat drop & seat voice lock
       if (typeof mySeat !== "undefined" && mySeat && typeof userId !== "undefined" && userId) {
         const remoteSeat = await fbGet("rooms/" + activeRoomId + "/seats/seat_" + mySeat);
         if (!remoteSeat || remoteSeat.uid !== userId) {
@@ -818,7 +836,6 @@
     } catch (e) {}
   }, 1800);
 
-  // Auto-Cleanup Empty Rooms (deletes empty user rooms + their wallpapers after 30s; keeps Official Admin room permanent)
   setInterval(async () => {
     try {
       if (typeof fbGet !== "function" || typeof fbSet !== "function") return;
@@ -828,13 +845,11 @@
 
       for (const [rId, rObj] of Object.entries(rooms)) {
         if (!rObj || typeof rObj !== "object") continue;
-        // Keep official Admin room permanent
         const ownerName = (rObj.owner || "").trim();
         if (ownerName === "الإدارة" || rId === "official_room" || rId === "room_admin") {
           continue;
         }
 
-        // Check active speakers on seats
         let hasActiveSpeaker = false;
         if (rObj.seats && typeof rObj.seats === "object") {
           for (let i = 1; i <= 8; i++) {
@@ -845,7 +860,6 @@
           }
         }
 
-        // Check active listeners in presence (active within last 25 seconds)
         let hasActiveListener = false;
         if (rObj.presence && typeof rObj.presence === "object") {
           for (const ts of Object.values(rObj.presence)) {
@@ -856,7 +870,6 @@
           }
         }
 
-        // Also treat room created less than 35 seconds ago as active grace period
         const createdAt = rObj.createdAt || rObj.time || 0;
         const isBrandNew = createdAt && (now - createdAt < 35000);
 
@@ -866,7 +879,6 @@
           if (!emptySinceMap[rId]) {
             emptySinceMap[rId] = now;
           } else if (now - emptySinceMap[rId] >= 30000) {
-            // Room has been completely empty for 30+ seconds -> delete room & its wallpaper
             await fbSet("rooms/" + rId, null);
             delete emptySinceMap[rId];
             if (typeof activeRoomId === "undefined" || !activeRoomId) {

@@ -1,431 +1,469 @@
-(function(){
+// Dola VoiceChat - Pro Gifts, Multipliers (x1/x7/x17/x77/Custom), Flying Animations, Hearts & Combo System
+(function() {
+  let seatHearts = {};
+  let sendAllMode = false;
+  let giftQty = 1; // Persistent last chosen multiplier (x1, x7, x17, x77, or custom)
+  let comboCount = 0;
+  let comboTimer = null;
+  let lastComboPayload = null;
+  let lastSeenGiftId = null;
+
   const style = document.createElement("style");
   style.innerHTML = `
-    .target-chip.all-chip {
-      background: linear-gradient(45deg, #ff8f00, #ff0055);
+    .heart-counter-badge {
+      background: linear-gradient(90deg, #ff1744, #d500f9);
+      color: #fff;
+      font-size: 10px;
+      font-weight: bold;
+      padding: 2px 8px;
+      border-radius: 10px;
+      margin-top: 3px;
+      box-shadow: 0 2px 6px rgba(255, 23, 68, 0.4);
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      animation: popHeart 0.25s ease-out;
+    }
+    @keyframes popHeart {
+      0% { transform: scale(0.7); }
+      70% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+    .target-pill.all-pill {
+      background: linear-gradient(90deg, #ff8f00, #ff0055);
+      color: #fff;
+      border: 1px solid #ffd700;
+      font-weight: bold;
+    }
+    .target-pill.all-pill.active {
+      box-shadow: 0 0 12px #ffd700;
+      transform: scale(1.05);
+    }
+
+    /* Gift Quantity Multiplier Bar (x1, x7, x17, x77, Custom Pencil) */
+    #dola-qty-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      margin: 6px 0 8px 0;
+      padding: 4px;
+      background: rgba(14, 14, 28, 0.85);
+      border: 1px solid #35355e;
+      border-radius: 12px;
+    }
+    .qty-pill-btn {
+      flex: 1;
+      padding: 5px 4px;
+      border-radius: 8px;
+      border: 1px solid #3c3c66;
+      background: #1e1e38;
+      color: #ccc;
+      font-size: 12px;
+      font-weight: bold;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.15s;
+      user-select: none;
+    }
+    .qty-pill-btn.active {
+      background: linear-gradient(90deg, #ff8f00, #ff0055);
       border-color: #ffd700;
       color: #fff;
-      font-weight: bold;
+      box-shadow: 0 0 8px rgba(255, 215, 0, 0.45);
     }
-    .target-chip.all-chip.selected {
-      box-shadow: 0 0 10px rgba(255, 215, 0, 0.8);
-      transform: scale(1.04);
-    }
-    .seat-hearts {
-      font-size: 9px;
-      color: #ff80ab;
-      background: rgba(255, 64, 129, 0.14);
-      border: 1px solid rgba(255, 64, 129, 0.35);
-      padding: 1px 6px;
-      border-radius: 8px;
-      margin-top: 2px;
-      font-weight: bold;
-    }
-    .mic-circle.gift-hit {
-      animation: micGiftPulse 0.6s ease-out;
-    }
-    @keyframes micGiftPulse {
-      0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.9); }
-      50% { transform: scale(1.16); box-shadow: 0 0 16px 4px rgba(255, 215, 0, 0.85); }
-      100% { transform: scale(1); box-shadow: 0 0 10px rgba(0, 230, 118, 0.4); }
-    }
-    .pro-flying-gift {
-      position: fixed;
-      font-size: 32px;
-      z-index: 9998;
-      pointer-events: none;
-      transition: left 0.65s cubic-bezier(0.22, 1, 0.36, 1), top 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s ease-out, opacity 0.25s ease-in;
-      filter: drop-shadow(0 0 8px rgba(255, 215, 0, 0.85));
-    }
+
+    /* Floating Combo Button */
     #dola-combo-btn {
-      display: none;
       position: fixed;
-      bottom: 118px;
-      left: 16px;
-      width: 68px;
-      height: 68px;
+      bottom: 85px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 78px;
+      height: 78px;
       border-radius: 50%;
-      background: radial-gradient(circle at top, #ffd700, #ff6f00, #d50000);
+      background: radial-gradient(circle, #ffeb3b 0%, #ff9800 50%, #ff0055 100%);
       border: 3px solid #fff;
+      box-shadow: 0 0 25px rgba(255, 152, 0, 0.9), inset 0 0 12px rgba(255, 255, 255, 0.6);
       color: #fff;
-      z-index: 9990;
-      box-shadow: 0 0 20px rgba(255, 145, 0, 0.9);
-      cursor: pointer;
+      font-weight: bold;
+      display: none;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      text-align: center;
+      z-index: 9998;
+      cursor: pointer;
       user-select: none;
-      animation: comboPop 0.25s ease-out;
+      animation: comboPulse 0.8s infinite alternate;
     }
     #dola-combo-btn:active {
-      transform: scale(0.9);
+      transform: translateX(-50%) scale(0.9);
     }
-    @keyframes comboPop {
-      0% { transform: scale(0.4); opacity: 0; }
-      100% { transform: scale(1); opacity: 1; }
+    @keyframes comboPulse {
+      from { transform: translateX(-50%) scale(1); box-shadow: 0 0 15px #ff9800; }
+      to { transform: translateX(-50%) scale(1.07); box-shadow: 0 0 30px #ff0055; }
     }
-    #combo-count-text {
-      font-size: 16px;
-      font-weight: bold;
-      line-height: 1.1;
-      text-shadow: 0 1px 3px rgba(0,0,0,0.7);
+    .combo-ring {
+      position: absolute;
+      inset: -5px;
+      border-radius: 50%;
+      border: 3px solid #00e676;
+      pointer-events: none;
     }
-    #combo-timer-text {
-      font-size: 9px;
-      color: #fff8e1;
-      margin-top: 2px;
+
+    /* Flying Gift Emoji */
+    .flying-gift-item {
+      position: fixed;
+      font-size: 36px;
+      z-index: 9999;
+      pointer-events: none;
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.6));
+      transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.85s ease-in;
     }
+
+    /* Combo Top Banner */
     #combo-float-banner {
-      display: none;
       position: fixed;
       top: 135px;
       left: 50%;
       transform: translateX(-50%);
-      background: linear-gradient(90deg, rgba(156,39,176,0.92), rgba(255,0,85,0.92));
+      background: linear-gradient(90deg, rgba(255,0,85,0.92), rgba(255,143,0,0.92));
       border: 1.5px solid #ffd700;
       color: #fff;
-      padding: 4px 14px;
-      border-radius: 20px;
-      font-size: 12px;
+      padding: 6px 18px;
+      border-radius: 25px;
+      font-size: 13px;
       font-weight: bold;
-      z-index: 9991;
-      pointer-events: none;
-      box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+      z-index: 9997;
+      display: none;
+      box-shadow: 0 5px 20px rgba(255, 0, 85, 0.6);
+      white-space: nowrap;
+      animation: slideCombo 0.3s ease-out;
+    }
+    @keyframes slideCombo {
+      from { transform: translate(-50%, -15px) scale(0.8); opacity: 0; }
+      to { transform: translate(-50%, 0) scale(1); opacity: 1; }
     }
   `;
   document.head.appendChild(style);
 
   const comboBtn = document.createElement("div");
   comboBtn.id = "dola-combo-btn";
-  comboBtn.innerHTML = `<div id="combo-icon-top" style="font-size:16px;">🌹</div><div id="combo-count-text">x1</div><div id="combo-timer-text">4.0s</div>`;
+  comboBtn.innerHTML = `
+    <div class="combo-ring"></div>
+    <span style="font-size:15px;text-shadow:0 2px 4px #000;">كومبو</span>
+    <span id="combo-count-txt" style="font-size:17px;color:#fff;text-shadow:0 2px 4px #000;">x1</span>
+  `;
   document.body.appendChild(comboBtn);
 
   const comboBanner = document.createElement("div");
   comboBanner.id = "combo-float-banner";
   document.body.appendChild(comboBanner);
 
-  let comboState = {
-    active: false,
-    giftName: "",
-    icon: "",
-    price: 0,
-    target: null,
-    count: 0,
-    timeLeft: 0,
-    timerId: null
+  // Inject Quantity Multiplier Bar inside .gift-panel
+  function ensureQtyBar() {
+    const giftPanel = document.querySelector(".gift-panel");
+    const giftGrid = document.querySelector(".gift-grid");
+    if (!giftPanel || !giftGrid) return;
+    if (document.getElementById("dola-qty-bar")) return;
+
+    const qtyBar = document.createElement("div");
+    qtyBar.id = "dola-qty-bar";
+    qtyBar.innerHTML = `
+      <div class="qty-pill-btn active" data-qty="1" onclick="setDolaGiftQty(1)">x1</div>
+      <div class="qty-pill-btn" data-qty="7" onclick="setDolaGiftQty(7)">x7</div>
+      <div class="qty-pill-btn" data-qty="17" onclick="setDolaGiftQty(17)">x17</div>
+      <div class="qty-pill-btn" data-qty="77" onclick="setDolaGiftQty(77)">x77</div>
+      <div class="qty-pill-btn" id="qty-custom-btn" data-qty="custom" onclick="promptCustomGiftQty()">✏️</div>
+    `;
+    giftPanel.insertBefore(qtyBar, giftGrid);
+  }
+
+  function updateQtyBarUI() {
+    ensureQtyBar();
+    const presets = [1, 7, 17, 77];
+    document.querySelectorAll("#dola-qty-bar .qty-pill-btn").forEach(el => {
+      el.classList.remove("active");
+    });
+    if (presets.includes(giftQty)) {
+      const match = document.querySelector(`#dola-qty-bar .qty-pill-btn[data-qty="${giftQty}"]`);
+      if (match) match.classList.add("active");
+      const customBtn = document.getElementById("qty-custom-btn");
+      if (customBtn) customBtn.innerText = "✏️";
+    } else {
+      const customBtn = document.getElementById("qty-custom-btn");
+      if (customBtn) {
+        customBtn.classList.add("active");
+        customBtn.innerText = "✏️ x" + giftQty;
+      }
+    }
+  }
+
+  window.setDolaGiftQty = function(val) {
+    const num = parseInt(val, 10);
+    if (!isNaN(num) && num >= 1 && num <= 999) {
+      giftQty = num;
+      updateQtyBarUI();
+    }
   };
 
-  let lastProFlightTime = 0;
-  let isSwitchingSeat = false;
-
-  function getSeatCenter(seatNum) {
-    const seats = document.querySelectorAll("#mics-grid .mic-seat");
-    const el = seats[seatNum - 1];
-    if (!el) return null;
-    const rect = el.getBoundingClientRect();
-    return {
-      x: rect.left + rect.width / 2 - 16,
-      y: rect.top + 10,
-      circle: el.querySelector(".mic-circle")
-    };
-  }
-
-  function getDefaultOrigin() {
-    const panel = document.querySelector(".gifts-panel");
-    if (panel) {
-      const rect = panel.getBoundingClientRect();
-      return { x: rect.left + rect.width / 2 - 16, y: rect.top };
+  window.promptCustomGiftQty = function() {
+    const raw = prompt("أدخل عدد الهدايا التي تريد إرسالها (من 1 إلى 999):", String(giftQty > 1 ? giftQty : 10));
+    if (raw === null) return;
+    const num = parseInt(raw.trim(), 10);
+    if (isNaN(num) || num < 1 || num > 999) {
+      alert("⚠️ يرجى إدخال رقم صحيح بين 1 و 999.");
+      return;
     }
-    return { x: window.innerWidth / 2 - 16, y: window.innerHeight - 120 };
-  }
+    giftQty = num;
+    updateQtyBarUI();
+  };
 
-  function animateGiftTrajectory(icon, fromSeat, toSeats) {
-    const startPos = (fromSeat && getSeatCenter(fromSeat)) || getDefaultOrigin();
-    toSeats.forEach((sNum, idx) => {
+  // Fly Gift Animation
+  window.flyGiftAnimation = function(icon, targetSeatNum, qtyCount) {
+    const seatEls = document.querySelectorAll("#mics-grid .mic-seat");
+    const targetEl = seatEls[targetSeatNum - 1];
+    if (!targetEl) return;
+
+    const rect = targetEl.getBoundingClientRect();
+    const endX = rect.left + rect.width / 2 - 18;
+    const endY = rect.top + rect.height / 2 - 18;
+
+    const visualSwarm = Math.min(qtyCount || 1, 8);
+    for (let k = 0; k < visualSwarm; k++) {
       setTimeout(() => {
-        const dest = getSeatCenter(sNum);
-        if (!dest) return;
-        const fly = document.createElement("div");
-        fly.className = "pro-flying-gift";
-        fly.innerText = icon;
-        fly.style.left = startPos.x + "px";
-        fly.style.top = startPos.y + "px";
-        fly.style.transform = "scale(0.6)";
-        fly.style.opacity = "1";
-        document.body.appendChild(fly);
+        const startX = window.innerWidth / 2 - 18 + (Math.random() * 50 - 25);
+        const startY = window.innerHeight - 130;
+
+        const flyer = document.createElement("div");
+        flyer.className = "flying-gift-item";
+        flyer.innerText = icon;
+        flyer.style.left = startX + "px";
+        flyer.style.top = startY + "px";
+        document.body.appendChild(flyer);
 
         requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            fly.style.left = dest.x + "px";
-            fly.style.top = dest.y + "px";
-            fly.style.transform = "scale(1.15)";
-          });
+          const dx = endX - startX;
+          const dy = endY - startY;
+          flyer.style.transform = `translate(${dx}px, ${dy}px) scale(1.35)`;
+          setTimeout(() => { flyer.style.opacity = "0"; }, 600);
         });
 
-        setTimeout(() => {
-          if (dest.circle) {
-            dest.circle.classList.remove("gift-hit");
-            void dest.circle.offsetWidth;
-            dest.circle.classList.add("gift-hit");
-          }
-          fly.style.opacity = "0";
-          fly.style.transform = "scale(1.35)";
-        }, 650);
-
-        setTimeout(() => fly.remove(), 950);
-      }, idx * 90);
-    });
-  }
-
-  function showComboBanner(senderName, icon, count) {
-    comboBanner.innerHTML = `${icon} <b>${senderName}</b> أرسل كومبو <span style="color:#ffd700;">x${count}</span>!`;
-    comboBanner.style.display = "block";
-    clearTimeout(window._comboBannerHide);
-    window._comboBannerHide = setTimeout(() => {
-      comboBanner.style.display = "none";
-    }, 2500);
-  }
-
-  function startOrUpdateCombo(giftName, icon, price, target) {
-    if (comboState.active && comboState.giftName === giftName && comboState.target === target) {
-      comboState.count += 1;
-    } else {
-      comboState.active = true;
-      comboState.giftName = giftName;
-      comboState.icon = icon;
-      comboState.price = price;
-      comboState.target = target;
-      comboState.count = 1;
+        setTimeout(() => { flyer.remove(); }, 950);
+      }, k * 75);
     }
-    comboState.timeLeft = 40;
-    document.getElementById("combo-icon-top").innerText = icon;
-    document.getElementById("combo-count-text").innerText = "x" + comboState.count;
-    document.getElementById("combo-timer-text").innerText = "4.0s";
+  };
+
+  const origRenderSeats = window.renderSeatsAndTargets;
+  window.renderSeatsAndTargets = function() {
+    if (origRenderSeats) origRenderSeats();
+    ensureQtyBar();
+
+    const seatEls = document.querySelectorAll("#mics-grid .mic-seat");
+    const targetBar = document.getElementById("target-bar");
+    let activeSpeakers = [];
+
+    for (let i = 1; i <= 8; i++) {
+      const occ = seatsData && seatsData["seat_" + i];
+      const seatDiv = seatEls[i - 1];
+      if (!seatDiv) continue;
+
+      const oldBadge = seatDiv.querySelector(".heart-counter-badge");
+      if (oldBadge) oldBadge.remove();
+
+      if (occ && occ.uid) {
+        activeSpeakers.push({ seat: i, ...occ });
+        const hearts = seatHearts[occ.uid] || 0;
+        if (hearts > 0) {
+          const badge = document.createElement("div");
+          badge.className = "heart-counter-badge";
+          badge.innerHTML = `${hearts.toLocaleString()} ❤️`;
+          seatDiv.appendChild(badge);
+        }
+      }
+    }
+
+    if (targetBar && activeSpeakers.length > 0) {
+      const allBtn = document.createElement("div");
+      allBtn.className = "target-pill all-pill" + (sendAllMode ? " active" : "");
+      allBtn.innerText = `🌟 الكل (${activeSpeakers.length})`;
+      allBtn.onclick = () => {
+        sendAllMode = true;
+        selectedTarget = "ALL";
+        renderSeatsAndTargets();
+      };
+      targetBar.insertBefore(allBtn, targetBar.children[1]);
+
+      if (sendAllMode) {
+        document.querySelectorAll("#target-bar .target-pill:not(.all-pill)").forEach(p => p.classList.remove("active"));
+      }
+    } else {
+      sendAllMode = false;
+    }
+  };
+
+  const origSelectTarget = window.selectTarget;
+  window.selectTarget = function(uid) {
+    sendAllMode = false;
+    if (origSelectTarget) origSelectTarget(uid);
+  };
+
+  function activateCombo(payload) {
+    lastComboPayload = payload;
+    comboCount++;
+    document.getElementById("combo-count-txt").innerText = `x${comboCount} (×${payload.qty})`;
     comboBtn.style.display = "flex";
 
-    if (comboState.timerId) clearInterval(comboState.timerId);
-    comboState.timerId = setInterval(() => {
-      comboState.timeLeft -= 1;
-      if (comboState.timeLeft <= 0) {
-        clearInterval(comboState.timerId);
-        comboState.active = false;
-        comboState.count = 0;
-        comboBtn.style.display = "none";
-      } else {
-        document.getElementById("combo-timer-text").innerText = (comboState.timeLeft / 10).toFixed(1) + "s";
-      }
-    }, 100);
+    clearTimeout(comboTimer);
+    comboTimer = setTimeout(() => {
+      comboBtn.style.display = "none";
+      comboCount = 0;
+      lastComboPayload = null;
+    }, 4500);
   }
 
   comboBtn.onclick = function() {
-    if (!comboState.active) return;
-    sendGift(comboState.giftName, comboState.icon, comboState.price, true);
+    if (!lastComboPayload) return;
+    const p = lastComboPayload;
+    window.sendGift(p.giftName, p.icon, p.price, true, p.qty);
   };
 
-  // Prevent rapid double-click glitches on seats
-  if (typeof clickSeat === "function") {
-    const origClickSeat = clickSeat;
-    clickSeat = async function(seatNum) {
-      if (isSwitchingSeat) return;
-      isSwitchingSeat = true;
-      try {
-        await origClickSeat.apply(this, arguments);
-      } finally {
-        setTimeout(() => { isSwitchingSeat = false; }, 600);
-      }
-    };
-  }
-
-  // Wrap renderSeatsAndTargets cleanly using lexical scope variables (seatsData, selectedTarget)
-  if (typeof renderSeatsAndTargets === "function") {
-    const origRender = renderSeatsAndTargets;
-    renderSeatsAndTargets = function() {
-      // Clean corrupted/undefined seats before rendering
-      if (typeof seatsData === "object" && seatsData !== null) {
-        for (let i = 1; i <= 8; i++) {
-          const occ = seatsData["seat_" + i];
-          if (occ && (!occ.uid || !occ.uname)) {
-            delete seatsData["seat_" + i];
-            if (typeof activeRoomId !== "undefined" && activeRoomId && typeof fbSet === "function") {
-              fbSet("rooms/" + activeRoomId + "/seats/seat_" + i, null).catch(()=>{});
-            }
-          }
-        }
-      }
-
-      origRender.apply(this, arguments);
-
-      // 1. Add Hearts counter under each occupied seat
-      const seatDivs = document.querySelectorAll("#mics-grid .mic-seat");
-      for (let i = 1; i <= 8; i++) {
-        const occ = (typeof seatsData !== "undefined" && seatsData) ? seatsData["seat_" + i] : null;
-        const sDiv = seatDivs[i - 1];
-        if (occ && occ.uid && sDiv) {
-          let hBadge = sDiv.querySelector(".seat-hearts");
-          if (!hBadge) {
-            hBadge = document.createElement("div");
-            hBadge.className = "seat-hearts";
-            sDiv.appendChild(hBadge);
-          }
-          hBadge.innerText = "❤️ " + (occ.hearts || 0);
-        }
-      }
-
-      // 2. Add "ALL (طش)" chip in target-row
-      const targetRow = document.getElementById("target-row");
-      if (!targetRow) return;
-      const occupiedSeats = [];
-      for (let i = 1; i <= 8; i++) {
-        if (typeof seatsData !== "undefined" && seatsData && seatsData["seat_" + i] && seatsData["seat_" + i].uid) {
-          occupiedSeats.push(seatsData["seat_" + i]);
-        }
-      }
-      if (occupiedSeats.length > 0) {
-        const isAllSelected = (typeof selectedTarget !== "undefined" && selectedTarget === "ALL");
-        if (isAllSelected) {
-          targetRow.querySelectorAll(".target-chip").forEach(c => c.classList.remove("selected"));
-        }
-        const labelSpan = targetRow.querySelector("span");
-        if (labelSpan && !targetRow.querySelector(".all-chip")) {
-          const allChip = document.createElement("div");
-          allChip.className = "target-chip all-chip" + (isAllSelected ? " selected" : "");
-          allChip.innerText = "🌟 الكل (" + occupiedSeats.length + ")";
-          allChip.onclick = () => selectTarget("ALL");
-          labelSpan.insertAdjacentElement("afterend", allChip);
-        }
-      }
-    };
-  }
-
-  // Override global sendGift using lexical scope variables directly
-  sendGift = async function(giftName, icon, price, fromCombo) {
-    if (typeof activeRoomId === "undefined" || !activeRoomId) return;
-    if (typeof selectedTarget === "undefined" || !selectedTarget) {
-      if (typeof showToast === "function") showToast("⚠️ اصعد على مايك أولاً أو اختر شخصاً على المايك لإرسال الهدية!");
-      return;
+  // Override sendGift to support Gift Quantity Multipliers (x1, x7, x17, x77, custom) & Multiplied Strip Wins
+  window.sendGift = async function(giftName, icon, price, fromCombo = false, forcedQty = null) {
+    if (!activeRoomId) return;
+    if (!fromCombo) {
+      comboCount = 0;
     }
 
+    const currentQty = forcedQty || giftQty || 1;
     let targets = [];
-    for (let i = 1; i <= 8; i++) {
-      const occ = seatsData && seatsData["seat_" + i];
-      if (occ && occ.uid) {
-        if (selectedTarget === "ALL" || occ.uid === selectedTarget) {
-          targets.push({ seat: i, uid: occ.uid, uname: occ.uname || occ.uid, hearts: occ.hearts || 0 });
-        }
+    if (sendAllMode || selectedTarget === "ALL") {
+      for (let i = 1; i <= 8; i++) {
+        const occ = seatsData && seatsData["seat_" + i];
+        if (occ && occ.uid) targets.push({ seat: i, uid: occ.uid, uname: occ.uname });
       }
+      if (targets.length === 0) return alert("⚠️ لا يوجد أحد على المايكات حالياً!");
+    } else {
+      if (!selectedTarget) return alert("⚠️ اختر مستلم الهدية أولاً من الأعلى!");
+      let tSeat = 1, tName = selectedTarget;
+      for (let i = 1; i <= 8; i++) {
+        const occ = seatsData && seatsData["seat_" + i];
+        if (occ && occ.uid === selectedTarget) { tSeat = i; tName = occ.uname; break; }
+      }
+      targets.push({ seat: tSeat, uid: selectedTarget, uname: tName });
     }
 
-    if (targets.length === 0) {
-      if (typeof showToast === "function") showToast("⚠️ الشخص المختار غادر المايك!");
-      return;
+    const totalCost = price * currentQty * targets.length;
+    const userObj = await fbGet("users/" + userId);
+    if (!userObj || (userObj.coins || 0) < totalCost) {
+      comboBtn.style.display = "none";
+      return alert(`❌ رصيدك لا يكفي! التكلفة الإجمالية: ${totalCost.toLocaleString()} كوينز`);
     }
 
-    const totalCost = price * targets.length;
-    if (currentCoins < totalCost) {
-      alert(`رصيدك لا يكفي! التكلفة الإجمالية (${totalCost} 🪙) لعدد (${targets.length}) على المايك.`);
-      return;
+    let newCoins = (userObj.coins || 0) - totalCost;
+    let newXp = (userObj.xp || 0) + totalCost;
+
+    // House Pool & Scaled Multiplier Luck (Base multiplier * currentQty)
+    let adminData = (await fbGet("admin")) || { rtp: 85, houseProfit: 0, prizePool: 5000 };
+    let rtp = adminData.rtp || 85;
+    let pool = adminData.prizePool || 0;
+    let houseShare = Math.floor(totalCost * 0.15);
+    let poolShare = totalCost - houseShare;
+    pool += poolShare;
+
+    let baseMult = 0;
+    let winCoins = 0;
+    const roll = Math.random() * 100;
+    if (roll < (rtp / 28) && pool >= totalCost * 8) {
+      baseMult = 10;
+    } else if (roll < (rtp / 5) && pool >= totalCost * 2) {
+      baseMult = 2;
     }
 
-    let newBalance = currentCoins - totalCost;
-    const receiverSharePerPerson = Math.floor(price * 0.50);
-    const totalReceiverShare = receiverSharePerPerson * targets.length;
-    const jackpotShare = Math.floor(totalCost * 0.35);
-    const adminShare = totalCost - totalReceiverShare - jackpotShare;
+    // Effective displayed & rewarded strip multiplier scales with currentQty!
+    let effectiveStripMult = baseMult * currentQty;
+    if (baseMult > 0) {
+      winCoins = totalCost * baseMult;
+      pool -= winCoins;
+      newCoins += winCoins;
+    }
 
+    await fbSet("admin/houseProfit", (adminData.houseProfit || 0) + houseShare);
+    await fbSet("admin/prizePool", Math.max(0, pool));
+    await fbSet("users/" + userId + "/coins", newCoins);
+    await fbSet("users/" + userId + "/xp", newXp);
+    updateBalanceUI(newCoins, newXp);
+
+    // Fly gifts & add hearts multiplied by currentQty
+    const heartsPerTarget = price * currentQty;
     for (const t of targets) {
-      if (t.uid === userId) {
-        newBalance += receiverSharePerPerson;
-      } else {
-        const tCoins = (await fbGet("users/" + t.uid + "/coins")) || 0;
-        await fbSet("users/" + t.uid + "/coins", tCoins + receiverSharePerPerson);
-      }
-      const updatedHearts = (t.hearts || 0) + price;
-      if (seatsData["seat_" + t.seat] && seatsData["seat_" + t.seat].uid === t.uid) {
-        seatsData["seat_" + t.seat].hearts = updatedHearts;
-        await fbSet("rooms/" + activeRoomId + "/seats/seat_" + t.seat + "/hearts", updatedHearts);
-      }
+      flyGiftAnimation(icon, t.seat, currentQty);
+      const currentH = seatHearts[t.uid] || 0;
+      seatHearts[t.uid] = currentH + heartsPerTarget;
+      await fbSet(`rooms/${activeRoomId}/hearts/${t.uid}`, seatHearts[t.uid]);
     }
-
-    const chance = Math.floor(Math.random() * 1000) + 1;
-    let multiplier = 0;
-    if (chance === 1000) multiplier = 1000;
-    else if (chance >= 985) multiplier = 100;
-    else if (chance >= 700) multiplier = 2;
-
-    const winAmount = totalCost * multiplier;
-    newBalance += winAmount;
-
-    const oldLvl = getLevelInfo(currentXP).lvl;
-    currentXP += totalCost;
-    const newLvl = getLevelInfo(currentXP).lvl;
-
-    updateCoinsUI(newBalance);
-    if (typeof updateProfileUI === "function") updateProfileUI();
     renderSeatsAndTargets();
 
-    await fbSet("users/" + userId + "/coins", newBalance);
-    await fbSet("users/" + userId + "/xp", currentXP);
-    await updateSystemPool(jackpotShare, adminShare, winAmount);
+    activateCombo({ giftName, icon, price, qty: currentQty });
 
-    startOrUpdateCombo(giftName, icon, price, selectedTarget);
-    const currentComboCount = comboState.count;
+    const comboText = comboCount > 1 ? ` [كومبو x${comboCount} 🔥]` : "";
+    const qtyLabel = currentQty > 1 ? ` ${currentQty}x` : "";
+    const targetNames = targets.length > 1 ? `الجميع (${targets.length} على المايك)` : targets[0].uname;
 
-    if (typeof window.playDolaSound === "function") {
-      window.playDolaSound(multiplier > 0 ? "win" : "gift");
-    }
-
-    const targetSeatNums = targets.map(t => t.seat);
-    const flightPayload = {
-      icon: icon,
-      fromSeat: (typeof mySeat !== "undefined" && mySeat) ? mySeat : 0,
-      toSeats: targetSeatNums,
-      sender: username,
-      combo: currentComboCount,
-      time: Date.now()
-    };
-    lastProFlightTime = flightPayload.time;
-    animateGiftTrajectory(flightPayload.icon, flightPayload.fromSeat, flightPayload.toSeats);
-    if (currentComboCount >= 2) showComboBanner(username, icon, currentComboCount);
-
-    await fbSet("rooms/" + activeRoomId + "/pro_gift_flight", flightPayload);
-
-    const targetLabel = (selectedTarget === "ALL")
-      ? `الجميع على المايك (${targets.length} أشخاص)`
-      : `(${targets[0].uname})`;
-    const comboTag = currentComboCount > 1 ? ` [كومبو x${currentComboCount} 🔥]` : "";
-    await fbPost("rooms/" + activeRoomId + "/chat", {
+    await fbPost(`rooms/${activeRoomId}/chat`, {
       type: "gift",
-      text: `${icon} قام (${username}) بإهداء ${giftName} إلى ${targetLabel}${comboTag}`,
+      text: `${icon} قام (${username}) بإهداء${qtyLabel} ${giftName} إلى (${targetNames})${comboText}`,
+      giftAnim: { icon, seats: targets.map(t => t.seat), qty: currentQty, sender: username, combo: comboCount },
       time: Date.now()
     });
-    loadChat();
 
-    if (newLvl > oldLvl) {
-      showToast(`🎊 مبروك! ارتفع مستواك إلى (مستوى ${newLvl})!`);
-    } else if (multiplier > 0) {
-      showToast(`🎉 كفو! أرسلت ${giftName} وربحت ${multiplier}x (${winAmount} كوينز)!`);
-      if (multiplier >= 100) {
-        await triggerGlobalBanner(`🔥 أسطورة! اللاعب (${username}) طش ${giftName} وشال شريط ${multiplier}x بـ (${winAmount} كوينز) في ${activeRoomName}! 🔥`);
+    if (winCoins > 0) {
+      const winMsg = `🎰 كفووو! (${username}) شال شريط مضاعف ${effectiveStripMult}x من هدية${qtyLabel} ${giftName} وربح ${winCoins.toLocaleString()} كوينز!`;
+      await fbPost(`rooms/${activeRoomId}/chat`, { type: "gift", text: winMsg, time: Date.now() });
+      if (effectiveStripMult >= 50 || winCoins >= 500) {
+        triggerGlobalBanner(winMsg);
       }
     }
+    loadChat();
   };
 
-  // Trigger initial re-render so buttons/badges appear immediately if already in room
-  if (typeof renderSeatsAndTargets === "function") {
-    try { renderSeatsAndTargets(); } catch (e) {}
-  }
-
-  // Sync incoming gift trajectories for other users in the room
+  // Sync hearts & remote animations
   setInterval(async () => {
-    try {
-      if (typeof activeRoomId === "undefined" || !activeRoomId) return;
-      const flight = await fbGet("rooms/" + activeRoomId + "/pro_gift_flight");
-      if (flight && flight.time && flight.time !== lastProFlightTime && (Date.now() - flight.time < 4500)) {
-        lastProFlightTime = flight.time;
-        animateGiftTrajectory(flight.icon, flight.fromSeat, flight.toSeats || []);
-        if (flight.combo >= 2) showComboBanner(flight.sender || "لاعب", flight.icon, flight.combo);
+    if (!activeRoomId) {
+      seatHearts = {};
+      comboBtn.style.display = "none";
+      return;
+    }
+    const remoteHearts = await fbGet(`rooms/${activeRoomId}/hearts`);
+    if (remoteHearts) {
+      let changed = false;
+      for (const [uid, val] of Object.entries(remoteHearts)) {
+        if (seatHearts[uid] !== val) {
+          seatHearts[uid] = val;
+          changed = true;
+        }
       }
-    } catch (e) {}
+      if (changed) renderSeatsAndTargets();
+    }
+
+    const chatData = await fbGet(`rooms/${activeRoomId}/chat`);
+    if (chatData) {
+      const entries = Object.entries(chatData);
+      if (entries.length > 0) {
+        const [lastKey, lastMsg] = entries[entries.length - 1];
+        if (lastKey !== lastSeenGiftId && lastMsg.giftAnim && (Date.now() - lastMsg.time < 4000)) {
+          lastSeenGiftId = lastKey;
+          if (lastMsg.giftAnim.sender !== username) {
+            lastMsg.giftAnim.seats.forEach(s => flyGiftAnimation(lastMsg.giftAnim.icon, s, lastMsg.giftAnim.qty || 1));
+          }
+          if (lastMsg.giftAnim.combo >= 10) {
+            comboBanner.innerText = `🔥 ${lastMsg.giftAnim.sender} فجّر الغرفة بكومبو x${lastMsg.giftAnim.combo}!`;
+            comboBanner.style.display = "block";
+            clearTimeout(window._cbTimer);
+            window._cbTimer = setTimeout(() => { comboBanner.style.display = "none"; }, 3000);
+          }
+        }
+      }
+    }
   }, 1500);
 })();
