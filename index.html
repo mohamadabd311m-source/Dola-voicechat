@@ -270,6 +270,9 @@
 
   <script>
     const DB_BASE = "https" + "://dola-voicechat-417f3-default-rtdb.firebaseio." + "com";
+    const ZEGO_APP_ID = 150699948;
+    const ZEGO_SERVER_SECRET = "023744655301db196f8456a72af1e9d2";
+
     let userId = localStorage.getItem("dola_uid");
     let username = localStorage.getItem("dola_uname");
     let currentCoins = 0;
@@ -290,6 +293,41 @@
     let zegoReady = false;
     let localStream = null;
     let appStarted = false;
+
+    async function generateZegoToken04(appId, userId, secret, effectiveTimeInSeconds, payload) {
+      const createTime = Math.floor(Date.now() / 1000);
+      const tokenInfo = {
+        app_id: appId,
+        user_id: String(userId),
+        nonce: Math.floor(Math.random() * 2147483647),
+        ctime: createTime,
+        expire: createTime + (effectiveTimeInSeconds || 86400),
+        payload: payload || ""
+      };
+      const plainText = JSON.stringify(tokenInfo);
+
+      const iv = crypto.getRandomValues(new Uint8Array(16));
+      const keyBytes = new TextEncoder().encode(secret);
+      const cryptoKey = await crypto.subtle.importKey("raw", keyBytes, { name: "AES-CBC" }, false, ["encrypt"]);
+      const encryptedBuffer = await crypto.subtle.encrypt({ name: "AES-CBC", iv: iv }, cryptoKey, new TextEncoder().encode(plainText));
+      const cipherBytes = new Uint8Array(encryptedBuffer);
+
+      const totalLen = 8 + 2 + iv.length + 2 + cipherBytes.length;
+      const out = new Uint8Array(totalLen);
+      const view = new DataView(out.buffer);
+
+      view.setBigInt64(0, BigInt(tokenInfo.expire), false);
+      view.setUint16(8, iv.length, false);
+      out.set(iv, 10);
+      view.setUint16(10 + iv.length, cipherBytes.length, false);
+      out.set(cipherBytes, 12 + iv.length);
+
+      let binary = "";
+      for (let i = 0; i < out.length; i++) {
+        binary += String.fromCharCode(out[i]);
+      }
+      return "04" + btoa(binary);
+    }
 
     async function fbGet(path) {
       const res = await fetch(DB_BASE + "/" + path + ".json");
@@ -415,12 +453,11 @@
         if (loggedInZegoRoom) {
           zg.logoutRoom(loggedInZegoRoom);
         }
-        const token = ZegoUIKitPrebuilt.generateKitTokenForTest(
-          150699948, "023744655301db196f8456a72af1e9d2", roomId, userId, username
-        );
+        const token = await generateZegoToken04(ZEGO_APP_ID, userId, ZEGO_SERVER_SECRET, 86400, "");
         await zg.loginRoom(roomId, token, { userID: userId, userName: username });
         loggedInZegoRoom = roomId;
         statusEl.innerText = "🔊 الصوت متصل";
+        statusEl.title = "متصل بمحرك الصوت بنجاح";
         statusEl.style.color = "#00e676";
         if (mySeat) {
           startPublishingAudio();
@@ -843,7 +880,7 @@
       s.src = "https" + "://cdn.jsdelivr." + "net/npm/zego-express-engine-webrtc/ZegoExpressWebRTC.js";
       s.onload = async () => {
         const ZegoExpressEngine = window.ZegoExpressEngine;
-        zg = new ZegoExpressEngine(150699948, "wss" + "://webliveroom150699948-api.coolzcloud." + "com/ws");
+        zg = new ZegoExpressEngine(ZEGO_APP_ID, "wss" + "://webliveroom150699948-api.coolzcloud." + "com/ws");
         
         zg.on("roomStreamUpdate", async (roomID, updateType, streamList) => {
           if (updateType === "ADD") {
@@ -866,15 +903,10 @@
           }
         });
 
-        const uikitScript = document.createElement("script");
-        uikitScript.src = "https" + "://cdn.jsdelivr." + "net/npm/@zegocloud/zego-uikit-prebuilt/zego-uikit-prebuilt.js";
-        uikitScript.onload = () => {
-          zegoReady = true;
-          if (activeRoomId) {
-            connectVoiceToRoom(activeRoomId);
-          }
-        };
-        document.head.appendChild(uikitScript);
+        zegoReady = true;
+        if (activeRoomId) {
+          connectVoiceToRoom(activeRoomId);
+        }
       };
       document.head.appendChild(s);
     }
