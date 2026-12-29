@@ -58,7 +58,7 @@
     .room-area { padding: 10px 15px; background: radial-gradient(circle at top, #1f1f3a, #12121e); }
     .room-top-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .room-title-badge { font-size: 13px; color: #ffd700; font-weight: bold; }
-    .voice-status-badge { font-size: 10px; background: #25253d; padding: 3px 8px; border-radius: 10px; color: #00e676; }
+    .voice-status-badge { font-size: 10px; background: #25253d; padding: 3px 8px; border-radius: 10px; color: #00e676; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .btn-exit-room { background: #333; color: #ff8a80; border: 1px solid #555; padding: 4px 10px; border-radius: 12px; font-size: 11px; cursor: pointer; }
 
     .mics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 8px; }
@@ -174,7 +174,7 @@
     <div class="room-area">
       <div class="room-top-nav">
         <span class="room-title-badge" id="current-room-title">🎙️ غرفة Dola</span>
-        <span class="voice-status-badge" id="voice-status">⏳ تجهيز الصوت...</span>
+        <span class="voice-status-badge" id="voice-status" onclick="alert(this.title || this.innerText)">⏳ تجهيز الصوت...</span>
         <button class="btn-exit-room" onclick="exitCurrentRoom()">🚪 خروج</button>
       </div>
       <div class="mics-grid" id="mics-grid"></div>
@@ -410,6 +410,7 @@
 
     async function connectVoiceToRoom(roomId) {
       if (!zegoReady || !zg || loggedInZegoRoom === roomId) return;
+      const statusEl = document.getElementById("voice-status");
       try {
         if (loggedInZegoRoom) {
           zg.logoutRoom(loggedInZegoRoom);
@@ -419,13 +420,16 @@
         );
         await zg.loginRoom(roomId, token, { userID: userId, userName: username });
         loggedInZegoRoom = roomId;
-        document.getElementById("voice-status").innerText = "🔊 الصوت متصل";
-        document.getElementById("voice-status").style.color = "#00e676";
+        statusEl.innerText = "🔊 الصوت متصل";
+        statusEl.style.color = "#00e676";
         if (mySeat) {
           startPublishingAudio();
         }
       } catch (e) {
-        document.getElementById("voice-status").innerText = "⚠️ أعد المحاولة";
+        const errDetail = (e && e.code) ? ("كود: " + e.code) : (e && e.message ? e.message : String(e));
+        statusEl.innerText = "⚠️ خطأ: " + errDetail;
+        statusEl.title = errDetail;
+        statusEl.style.color = "#ff5252";
       }
     }
 
