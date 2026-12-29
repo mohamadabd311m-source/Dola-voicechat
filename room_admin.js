@@ -40,7 +40,7 @@
       background-size: cover;
       background-position: center center;
       background-repeat: no-repeat;
-      z-index: 0 !important;
+      z-index: -1 !important;
       pointer-events: none;
     }
     #dola-room-wallpaper::after {
@@ -51,17 +51,8 @@
     }
 
     html.has-room-wallpaper,
-    body.has-room-wallpaper {
-      background: transparent !important;
-      background-color: transparent !important;
-    }
-    /* Lift .container itself above #dola-room-wallpaper while keeping it transparent */
-    body.has-room-wallpaper .container {
-      position: relative !important;
-      z-index: 5 !important;
-      background: transparent !important;
-      background-color: transparent !important;
-    }
+    body.has-room-wallpaper,
+    body.has-room-wallpaper .container,
     body.has-room-wallpaper #room-section,
     body.has-room-wallpaper #room-section .card,
     body.has-room-wallpaper .card {
