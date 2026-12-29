@@ -86,10 +86,10 @@
     }
 
     #dola-combo-wrap {
-      position: fixed;
-      bottom: 85px;
-      left: 50%;
-      transform: translateX(-50%);
+      position: fixed !important;
+      bottom: 85px !important;
+      left: 50% !important;
+      transform: translateX(-50%) !important;
       display: none;
       flex-direction: column;
       align-items: center;
@@ -98,9 +98,13 @@
       transition: bottom 0.2s ease-out;
     }
     #dola-combo-wrap.above-drawer {
-      bottom: 295px !important;
+      bottom: 315px !important;
     }
     #dola-combo-coins-pill {
+      position: relative !important;
+      bottom: auto !important;
+      left: auto !important;
+      transform: none !important;
       background: rgba(15, 15, 30, 0.55);
       backdrop-filter: blur(4px);
       -webkit-backdrop-filter: blur(4px);
@@ -115,7 +119,11 @@
       pointer-events: none;
     }
     #dola-combo-btn {
-      position: relative;
+      position: relative !important;
+      bottom: auto !important;
+      left: auto !important;
+      right: auto !important;
+      transform: none !important;
       width: 78px;
       height: 78px;
       border-radius: 50%;
@@ -133,7 +141,7 @@
       animation: comboPulse 0.8s infinite alternate;
     }
     #dola-combo-btn:active {
-      transform: scale(0.9);
+      transform: scale(0.9) !important;
     }
     @keyframes comboPulse {
       from { transform: scale(1); box-shadow: 0 0 15px #ff9800; }
@@ -181,6 +189,10 @@
   `;
   document.head.appendChild(style);
 
+  // Clean up any old stray combo coin pill created by ui_pro.js so there is never a duplicate
+  const oldUiCoinPill = document.getElementById("dola-combo-coins");
+  if (oldUiCoinPill) oldUiCoinPill.remove();
+
   let comboWrap = document.getElementById("dola-combo-wrap");
   if (!comboWrap) {
     comboWrap = document.createElement("div");
@@ -215,6 +227,9 @@
   }
 
   function syncComboPositionAndCoins(coinsVal) {
+    const stray = document.getElementById("dola-combo-coins");
+    if (stray) stray.remove();
+
     const pill = document.getElementById("dola-combo-coins-pill");
     if (pill) {
       if (typeof coinsVal === "number") {
@@ -237,7 +252,18 @@
   }
 
   function ensureQtyBar() {
-    if (document.getElementById("dola-qty-bar")) return;
+    const drawer = document.getElementById("dola-gifts-drawer");
+    if (!drawer) return;
+
+    const existing = document.getElementById("dola-qty-bar");
+    if (existing) {
+      // If an older misplaced bar exists outside the drawer, remove it
+      if (!drawer.contains(existing)) {
+        existing.remove();
+      } else {
+        return;
+      }
+    }
 
     const qtyBar = document.createElement("div");
     qtyBar.id = "dola-qty-bar";
@@ -249,7 +275,7 @@
       <div class="qty-pill-btn" id="qty-custom-btn" data-qty="custom" onclick="promptCustomGiftQty()">✏️</div>
     `;
 
-    const drawer = document.getElementById("dola-gifts-drawer") || document.body;
+    // Place strictly inside #dola-gifts-drawer right above the gifts row
     const candidates = drawer.querySelectorAll("div, button");
     for (const el of candidates) {
       const txt = (el.innerText || "").trim();
@@ -260,10 +286,7 @@
       }
     }
 
-    const targetBar = document.getElementById("target-bar");
-    if (targetBar && targetBar.parentElement) {
-      targetBar.parentElement.insertBefore(qtyBar, targetBar.nextSibling);
-    }
+    drawer.appendChild(qtyBar);
   }
 
   function updateQtyBarUI() {
@@ -310,7 +333,6 @@
     const seatEls = getSeatElementsList();
     let targetEl = seatEls[targetSeatNum - 1];
 
-    // Fallback: search by recipient name in seat labels if index doesn't match
     if (!targetEl && seatsData && seatsData["seat_" + targetSeatNum]) {
       const tName = seatsData["seat_" + targetSeatNum].uname;
       if (tName) {
@@ -484,7 +506,6 @@
       let newCoins = (userObj.coins || 0) - totalCost;
       let newXp = (userObj.xp || 0) + totalCost;
 
-      // 50% receiver payout per target
       const singleTargetCost = price * currentQty;
       const receiverSharePerTarget = Math.floor(singleTargetCost * 0.50);
 
@@ -499,7 +520,6 @@
         }
       }
 
-      // Remaining 50% split between Prize Pool (35%) and House Profit (15%)
       let adminData = (await fbGet("admin")) || { rtp: 85, houseProfit: 0, prizePool: 5000 };
       let rtp = adminData.rtp || 85;
       let pool = adminData.prizePool || 0;
@@ -532,7 +552,6 @@
       const drawerBal = document.getElementById("drawer-coins-val");
       if (drawerBal) drawerBal.innerText = `🪙 رصيدك: ${newCoins.toLocaleString()}`;
 
-      // Update Hearts counter for each recipient
       const heartsPerTarget = price * currentQty;
       for (const t of targets) {
         flyGiftAnimation(icon, t.seat, currentQty);
@@ -571,7 +590,6 @@
   window.sendGift = window.executeDolaProGift;
   window.sendSelectedGift = window.executeDolaProGift;
 
-  // Capture direct clicks on gift cards inside the gifts drawer regardless of original function name
   document.addEventListener("click", function(e) {
     const drawer = document.getElementById("dola-gifts-drawer");
     if (!drawer || !drawer.contains(e.target)) return;
