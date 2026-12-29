@@ -1,9 +1,24 @@
-// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v8 - Centered Combo HUD)
+// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v9)
 (function() {
   let currentLobbyTab = "rooms";
 
+  // 1. Enforce exact mobile 1:1 viewport scale so bottom tabs never clip or require manual pinch-zoom
+  let vpMeta = document.querySelector('meta[name="viewport"]');
+  if (!vpMeta) {
+    vpMeta = document.createElement("meta");
+    vpMeta.name = "viewport";
+    document.head.appendChild(vpMeta);
+  }
+  vpMeta.content = "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover";
+
   const style = document.createElement("style");
   style.innerHTML = `
+    html, body {
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+      box-sizing: border-box !important;
+    }
+
     /* Hide bulky top header clutter when logged in */
     body.dola-pro-ui #user-header,
     body.dola-pro-ui .top-bar {
@@ -11,7 +26,7 @@
     }
 
     body.dola-pro-ui {
-      padding-bottom: 85px !important;
+      padding-bottom: 86px !important;
     }
 
     /* Clean slim top bar for Lobby */
@@ -78,6 +93,26 @@
       display: none !important;
     }
 
+    /* Elevate Games Modal cleanly ABOVE the Room bottom bar when inside a Room */
+    body.dola-pro-ui.in-room #games-modal {
+      position: fixed !important;
+      top: auto !important;
+      bottom: 66px !important;
+      left: 8px !important;
+      right: 8px !important;
+      transform: none !important;
+      width: auto !important;
+      max-width: none !important;
+      max-height: 76vh !important;
+      overflow-y: auto !important;
+      margin: 0 !important;
+      border-radius: 16px !important;
+      border: 1.5px solid #00b0ff !important;
+      box-shadow: 0 -8px 25px rgba(0,0,0,0.88) !important;
+      z-index: 2147483636 !important;
+      padding-bottom: 12px !important;
+    }
+
     /* Hide old bulky mic controls inside room */
     body.dola-pro-ui #mic-controls,
     body.dola-pro-ui .mic-controls {
@@ -92,7 +127,7 @@
       left: 0 !important;
       right: 0 !important;
       height: 68px !important;
-      padding-bottom: env(safe-area-inset-bottom, 6px) !important;
+      padding-bottom: 8px !important;
       background: #141426 !important;
       border-top: 1px solid #2e2e52 !important;
       z-index: 2147483640 !important;
@@ -111,7 +146,7 @@
       font-weight: bold;
       cursor: pointer;
       height: 100%;
-      line-height: 1.3;
+      line-height: 1.35;
       transition: 0.2s;
     }
     .nav-tab-item.active {
@@ -130,7 +165,7 @@
       left: 0 !important;
       right: 0 !important;
       height: 62px !important;
-      padding-bottom: env(safe-area-inset-bottom, 4px) !important;
+      padding-bottom: 6px !important;
       background: #141426 !important;
       border-top: 1px solid #2e2e52 !important;
       z-index: 2147483640 !important;
@@ -309,14 +344,14 @@
   `;
   document.body.appendChild(lobbyNav);
 
-  // Create Room Bottom Nav
+  // Create Room Bottom Nav (with mutual toggle for Gifts and Games)
   const roomNav = document.createElement("div");
   roomNav.id = "dola-room-nav";
   roomNav.innerHTML = `
     <div class="room-nav-btn" id="rnav-mic-btn" onclick="triggerRoomMicToggle()">🎤 المايك</div>
     <div class="room-nav-btn leave-mic-btn" id="rnav-leave-mic" style="display:none;" onclick="triggerRoomLeaveSeat()">⬇ نزول</div>
     <div class="room-nav-btn gift-trigger" onclick="toggleGiftsDrawer()">🎁 الهدايا</div>
-    <div class="room-nav-btn game-trigger" onclick="toggleGamesModal(true)">🎮 الألعاب</div>
+    <div class="room-nav-btn game-trigger" onclick="toggleRoomGamesDrawer()">🎮 الألعاب</div>
   `;
   document.body.appendChild(roomNav);
 
@@ -387,6 +422,11 @@
     if (!panel) return;
     const willOpen = (typeof forceState === "boolean") ? forceState : !panel.classList.contains("drawer-open");
     if (willOpen) {
+      // Close games drawer if open so they never overlap
+      const gMod = document.getElementById("games-modal");
+      if (gMod && gMod.style.display === "block" && typeof toggleGamesModal === "function") {
+        toggleGamesModal(false);
+      }
       panel.classList.add("drawer-open");
       document.body.classList.add("gifts-open");
       const dCoins = document.getElementById("drawer-coins-val");
@@ -395,6 +435,20 @@
     } else {
       panel.classList.remove("drawer-open");
       document.body.classList.remove("gifts-open");
+    }
+  };
+
+  window.toggleRoomGamesDrawer = function() {
+    const gMod = document.getElementById("games-modal");
+    const isCurrentlyOpen = gMod && (gMod.style.display === "block" || gMod.style.display === "flex");
+    if (isCurrentlyOpen) {
+      if (typeof toggleGamesModal === "function") toggleGamesModal(false);
+      else if (gMod) gMod.style.display = "none";
+    } else {
+      // Close gifts drawer first so they switch cleanly
+      toggleGiftsDrawer(false);
+      if (typeof toggleGamesModal === "function") toggleGamesModal(true);
+      else if (gMod) gMod.style.display = "block";
     }
   };
 
