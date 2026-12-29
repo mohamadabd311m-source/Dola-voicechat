@@ -34,16 +34,13 @@
     #dola-room-wallpaper {
       display: none;
       position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
+      inset: 0;
       width: 100vw;
       height: 100dvh;
       background-size: cover;
       background-position: center center;
       background-repeat: no-repeat;
-      z-index: 1 !important;
+      z-index: 0 !important;
       pointer-events: none;
     }
     #dola-room-wallpaper::after {
@@ -58,7 +55,13 @@
       background: transparent !important;
       background-color: transparent !important;
     }
-    body.has-room-wallpaper .container,
+    /* Lift .container itself above #dola-room-wallpaper while keeping it transparent */
+    body.has-room-wallpaper .container {
+      position: relative !important;
+      z-index: 5 !important;
+      background: transparent !important;
+      background-color: transparent !important;
+    }
     body.has-room-wallpaper #room-section,
     body.has-room-wallpaper #room-section .card,
     body.has-room-wallpaper .card {
@@ -66,15 +69,6 @@
       background-color: transparent !important;
       box-shadow: none !important;
       border-color: transparent !important;
-      position: relative !important;
-      z-index: 10 !important;
-    }
-    /* Force ALL direct children inside #room-section and .card (including top bar, mics, chat, inputs) above wallpaper */
-    body.has-room-wallpaper #room-section > *,
-    body.has-room-wallpaper #room-section .card > *,
-    body.has-room-wallpaper .card > * {
-      position: relative !important;
-      z-index: 25 !important;
     }
     body.has-room-wallpaper #chat-box {
       background: transparent !important;
