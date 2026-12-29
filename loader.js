@@ -1,13 +1,10 @@
-// Dola VoiceChat - Dynamic Module Loader
-(function() {
-  const MODULES = [
-    "vip.js",
-    "effects.js"
-  ];
-
-  MODULES.forEach(src => {
+(function(){
+  const modules = ["vip.js", "effects.js", "games.js"];
+  const v = Date.now();
+  modules.forEach(src => {
     const s = document.createElement("script");
-    s.src = src + "?v=" + Date.now();
+    s.src = src + "?v=" + v;
+    s.async = false;
     document.body.appendChild(s);
   });
 })();
