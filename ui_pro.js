@@ -1,4 +1,4 @@
-// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v4)
+// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v5)
 (function() {
   let currentLobbyTab = "rooms";
 
@@ -11,7 +11,7 @@
     }
 
     body.dola-pro-ui {
-      padding-bottom: 82px !important;
+      padding-bottom: 85px !important;
     }
 
     /* Clean slim top bar for Lobby */
@@ -42,7 +42,7 @@
       cursor: pointer;
     }
 
-    /* Hide lobby list ONLY via CSS class when viewing Games or Profile tabs (Never breaks original display style) */
+    /* Hide lobby list ONLY via CSS class when viewing Games or Profile tabs */
     body.dola-pro-ui.tab-games #lobby-section,
     body.dola-pro-ui.tab-profile #lobby-section,
     body.dola-pro-ui.tab-games #rooms-section,
@@ -50,7 +50,9 @@
     body.dola-pro-ui.tab-games .rooms-list-container,
     body.dola-pro-ui.tab-profile .rooms-list-container,
     body.dola-pro-ui.tab-games #rooms-list,
-    body.dola-pro-ui.tab-profile #rooms-list {
+    body.dola-pro-ui.tab-profile #rooms-list,
+    body.dola-pro-ui.tab-games .dola-lobby-block,
+    body.dola-pro-ui.tab-profile .dola-lobby-block {
       display: none !important;
     }
 
@@ -62,7 +64,7 @@
       width: 100% !important;
       max-width: 100% !important;
       max-height: none !important;
-      margin: 0 !important;
+      margin: 0 0 16px 0 !important;
       border-radius: 16px !important;
       box-shadow: none !important;
       border: 1px solid #2e2e52 !important;
@@ -82,21 +84,21 @@
       display: none !important;
     }
 
-    /* Android-style Lobby Bottom Navigation */
+    /* Android-style Lobby Bottom Navigation (Highest z-index so nothing ever covers it) */
     #dola-lobby-nav {
       display: none;
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      height: 68px;
-      padding-bottom: env(safe-area-inset-bottom, 6px);
-      background: #141426;
-      border-top: 1px solid #2e2e52;
-      z-index: 9980;
-      justify-content: space-around;
-      align-items: center;
-      box-shadow: 0 -4px 18px rgba(0,0,0,0.75);
+      position: fixed !important;
+      bottom: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      height: 68px !important;
+      padding-bottom: env(safe-area-inset-bottom, 6px) !important;
+      background: #141426 !important;
+      border-top: 1px solid #2e2e52 !important;
+      z-index: 2147483640 !important;
+      justify-content: space-around !important;
+      align-items: center !important;
+      box-shadow: 0 -4px 18px rgba(0,0,0,0.85) !important;
     }
     .nav-tab-item {
       flex: 1;
@@ -123,21 +125,21 @@
     /* Room Bottom Action Bar */
     #dola-room-nav {
       display: none;
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      height: 62px;
-      padding-bottom: env(safe-area-inset-bottom, 4px);
-      background: #141426;
-      border-top: 1px solid #2e2e52;
-      z-index: 9985;
-      justify-content: space-around;
-      align-items: center;
-      padding-left: 6px;
-      padding-right: 6px;
-      gap: 6px;
-      box-shadow: 0 -4px 18px rgba(0,0,0,0.75);
+      position: fixed !important;
+      bottom: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      height: 62px !important;
+      padding-bottom: env(safe-area-inset-bottom, 4px) !important;
+      background: #141426 !important;
+      border-top: 1px solid #2e2e52 !important;
+      z-index: 2147483640 !important;
+      justify-content: space-around !important;
+      align-items: center !important;
+      padding-left: 6px !important;
+      padding-right: 6px !important;
+      gap: 6px !important;
+      box-shadow: 0 -4px 18px rgba(0,0,0,0.85) !important;
     }
     .room-nav-btn {
       display: flex;
@@ -175,7 +177,7 @@
       bottom: 64px !important;
       left: 8px !important;
       right: 8px !important;
-      z-index: 9984 !important;
+      z-index: 2147483635 !important;
       background: rgba(20, 20, 38, 0.97) !important;
       border: 1.5px solid #ffd700 !important;
       border-radius: 16px !important;
@@ -243,7 +245,7 @@
   const container = document.querySelector(".container") || document.body;
   container.insertBefore(slimTop, container.firstChild);
 
-  // Create Lobby Bottom Nav
+  // Create Lobby Bottom Nav directly on documentElement/body so nothing hides it
   const lobbyNav = document.createElement("div");
   lobbyNav.id = "dola-lobby-nav";
   lobbyNav.innerHTML = `
@@ -286,7 +288,7 @@
     profModal.appendChild(logoutBtn);
   }
 
-  // Inject dedicated top bar inside .gifts-panel (so renderSeatsAndTargets never wipes it)
+  // Inject dedicated top bar inside .gifts-panel
   const giftsPanel = document.querySelector(".gifts-panel");
   if (giftsPanel && !document.getElementById("gifts-drawer-topbar")) {
     const topBar = document.createElement("div");
@@ -299,7 +301,7 @@
     giftsPanel.insertBefore(topBar, giftsPanel.firstChild);
   }
 
-  // Mark lobby blocks safely using a CSS class without touching inline display styles
+  // Mark lobby blocks safely (explicitly excluding nav bars and modals)
   function tagLobbyBlocks() {
     const kids = container.children;
     for (let i = 0; i < kids.length; i++) {
@@ -307,6 +309,8 @@
       const id = el.id || "";
       if (
         id === "dola-slim-top" ||
+        id === "dola-lobby-nav" ||
+        id === "dola-room-nav" ||
         id === "games-modal" ||
         id === "profile-modal" ||
         id === "room-section" ||
@@ -321,15 +325,6 @@
     }
   }
   tagLobbyBlocks();
-
-  const lobbyBlockStyle = document.createElement("style");
-  lobbyBlockStyle.innerHTML = `
-    body.dola-pro-ui.tab-games .dola-lobby-block,
-    body.dola-pro-ui.tab-profile .dola-lobby-block {
-      display: none !important;
-    }
-  `;
-  document.head.appendChild(lobbyBlockStyle);
 
   function updateTabHighlight(tab) {
     currentLobbyTab = tab;
@@ -367,13 +362,11 @@
 
   window.triggerRoomLeaveSeat = async function() {
     if (typeof mySeat === "undefined" || !mySeat) return;
-    // Trigger the original hidden leave button inside #mic-controls if present
     const origLeaveBtn = document.querySelector("#mic-controls button:last-child, .mic-controls button:last-child");
     if (origLeaveBtn && typeof origLeaveBtn.click === "function") {
       origLeaveBtn.click();
       return;
     }
-    // Fallback direct cleanup if button wasn't matched
     const seatToLeave = mySeat;
     mySeat = null;
     if (typeof stopPublishingAudio === "function") {
