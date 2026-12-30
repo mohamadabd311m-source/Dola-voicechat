@@ -1,4 +1,4 @@
-// Dola VoiceChat - Super Admin Dashboard (super_admin.js - Split Gifts & Games Systems + Delete Account + Auto ID Recovery)
+// Dola VoiceChat - Super Admin Dashboard (Dual Gifts/Games Economy + Exclusive ID Frames + Permanent Delete)
 (function() {
   const OWNER_NAME = "hamooda";
   const ADMIN_PIN = "9704";
@@ -6,7 +6,6 @@
   let saUsersCache = {};
   let saRoomsCache = {};
   let saActiveTab = "users";
-  let migrationInProgress = false;
 
   const style = document.createElement("style");
   style.innerHTML = `
@@ -27,9 +26,7 @@
       justify-content: center;
       gap: 8px;
     }
-    #sa-profile-entry-btn:active {
-      transform: scale(0.98);
-    }
+    #sa-profile-entry-btn:active { transform: scale(0.98); }
 
     #dola-super-admin-modal {
       display: none;
@@ -42,9 +39,7 @@
       box-sizing: border-box;
       direction: rtl;
     }
-    #dola-super-admin-modal.open {
-      display: block;
-    }
+    #dola-super-admin-modal.open { display: block; }
     .sa-top-bar {
       display: flex;
       justify-content: space-between;
@@ -125,35 +120,37 @@
     }
     .sa-actions-grid {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 4px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
     }
     .sa-mini-btn {
-      padding: 7px 2px;
+      padding: 7px 4px;
       border-radius: 8px;
       border: 1px solid #454575;
       background: #22223d;
       color: #fff;
-      font-size: 10.5px;
+      font-size: 11px;
       font-weight: bold;
       text-align: center;
       cursor: pointer;
-      white-space: nowrap;
     }
     .sa-mini-btn.gold { border-color: #ffd700; color: #ffd700; }
     .sa-mini-btn.cyan { border-color: #00e5ff; color: #00e5ff; }
     .sa-mini-btn.purple { border-color: #e040fb; color: #e040fb; }
+    .sa-mini-btn.orange { border-color: #ff9100; color: #ffab40; }
     .sa-mini-btn.red { border-color: #ff5252; color: #ff8a80; }
-    .sa-mini-btn.del { border-color: #ff1744; background: #3a121e; color: #ff5252; }
+    .sa-mini-btn.del { background: #3b0d16; border-color: #ff1744; color: #ff5252; }
     .sa-mini-btn.green { border-color: #00e676; color: #69f0ae; }
 
     .sa-panel-box {
       background: #16162b;
-      border: 1px solid #2e2e52;
+      border: 1.5px solid #2e2e52;
       border-radius: 14px;
       padding: 12px;
       margin-bottom: 12px;
     }
+    .sa-panel-box.gifts-theme { border-color: #ff0055; }
+    .sa-panel-box.games-theme { border-color: #00b0ff; }
     .sa-stat-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -164,46 +161,20 @@
       background: #101020;
       border: 1px solid #35355e;
       border-radius: 12px;
-      padding: 10px;
+      padding: 9px;
       text-align: center;
     }
     .sa-full-btn {
       width: 100%;
-      padding: 10px;
-      margin-top: 8px;
+      padding: 9px;
+      margin-top: 7px;
       border-radius: 10px;
       border: none;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: bold;
       cursor: pointer;
       color: #fff;
       background: linear-gradient(90deg, #00897b, #00acc1);
-    }
-    .sa-sec-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid #2e2e52;
-    }
-    .sa-toggle-pill {
-      padding: 5px 10px;
-      border-radius: 20px;
-      font-size: 11px;
-      font-weight: bold;
-      cursor: pointer;
-      border: 1px solid;
-    }
-    .sa-toggle-pill.on {
-      background: rgba(0, 230, 118, 0.16);
-      border-color: #00e676;
-      color: #69f0ae;
-    }
-    .sa-toggle-pill.off {
-      background: rgba(255, 82, 82, 0.16);
-      border-color: #ff5252;
-      color: #ff8a80;
     }
   `;
   document.head.appendChild(style);
@@ -214,7 +185,7 @@
     <div class="sa-top-bar">
       <div>
         <div style="font-size:15px;font-weight:bold;color:#ffd700;">🛡️ لوحة تحكم المالك الشاملة</div>
-        <div style="font-size:11px;color:#aaa;">إدارة الأعضاء، الأرصدة، الـ ID المميز، والغرف</div>
+        <div style="font-size:11px;color:#aaa;">إدارة الأعضاء، الإطارات الحصرية، الهدايا، والألعاب</div>
       </div>
       <button class="sa-close-btn" onclick="saCloseModal()">إغلاق ✖</button>
     </div>
@@ -234,40 +205,6 @@
     return false;
   }
 
-  function applyLocalStorageIdSwap(oldId, newId, userDataObj) {
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k) continue;
-        const v = localStorage.getItem(k);
-        if (v === String(oldId)) {
-          localStorage.setItem(k, String(newId));
-        } else if (v && v.includes(String(oldId))) {
-          try {
-            const parsed = JSON.parse(v);
-            if (parsed && typeof parsed === "object") {
-              if ("uid" in parsed) parsed.uid = String(newId);
-              if ("id" in parsed) parsed.id = String(newId);
-              if ("userId" in parsed) parsed.userId = String(newId);
-              if (userDataObj) {
-                if ("coins" in parsed && typeof userDataObj.coins === "number") parsed.coins = userDataObj.coins;
-                if ("xp" in parsed && typeof userDataObj.xp === "number") parsed.xp = userDataObj.xp;
-                if ("vip" in parsed && typeof userDataObj.vip === "number") parsed.vip = userDataObj.vip;
-              }
-              localStorage.setItem(k, JSON.stringify(parsed));
-            } else {
-              localStorage.setItem(k, v.split(String(oldId)).join(String(newId)));
-            }
-          } catch (e) {
-            localStorage.setItem(k, v.split(String(oldId)).join(String(newId)));
-          }
-        }
-      }
-      localStorage.setItem("dola_uid", String(newId));
-      localStorage.setItem("userId", String(newId));
-    } catch (e) {}
-  }
-
   function injectProfileOwnerButton() {
     const profModal = document.getElementById("profile-modal");
     if (!profModal) return;
@@ -278,7 +215,7 @@
       btn.id = "sa-profile-entry-btn";
       btn.innerHTML = `🛡️ لوحة تحكم المالك (Super Admin)`;
       btn.onclick = function() { window.saOpenModal(); };
-      const logoutBtn = document.getElementById("pro-logout-btn") || document.getElementById("dola-profile-logout-btn");
+      const logoutBtn = document.getElementById("dola-profile-logout-btn");
       if (logoutBtn && logoutBtn.parentElement) {
         logoutBtn.parentElement.insertBefore(btn, logoutBtn);
       } else {
@@ -334,8 +271,7 @@
     const q = (filterText || "").trim().toLowerCase();
 
     const entries = Object.entries(saUsersCache).filter(([uid, u]) => {
-      if (!u || typeof u !== "object") return false;
-      if (u.redirectedTo || u.deletedForce) return false;
+      if (!u || typeof u !== "object" || u.redirectedTo) return false;
       if (!q) return true;
       const uname = (u.username || u.name || "").toLowerCase();
       return uid.toLowerCase().includes(q) || uname.includes(q);
@@ -346,12 +282,15 @@
       const coins = Number(u.coins || 0);
       const vipLvl = (u.vip && (!u.vipExpire || Date.now() <= u.vipExpire)) ? u.vip : 0;
       const isBanned = !!u.banned;
+      const customFrame = u.customIdFrame || "";
 
       return `
         <div class="sa-user-card ${isBanned ? 'banned' : ''}">
           <div class="sa-user-head">
             <span style="font-size:14px;font-weight:bold;color:#fff;">
-              ${uname} ${vipLvl > 0 ? `<span style="color:#ffd700;font-size:11px;">[VIP ${vipLvl}]</span>` : ''}
+              ${uname}
+              ${vipLvl > 0 ? `<span style="color:#ffd700;font-size:11px;">[VIP ${vipLvl}]</span>` : ''}
+              ${customFrame ? `<span style="color:#ffab40;font-size:10px;">[🖼️ ${customFrame}]</span>` : ''}
             </span>
             <span style="font-size:11px;color:#00e5ff;background:#101020;padding:2px 8px;border-radius:8px;">ID: ${uid}</span>
           </div>
@@ -362,10 +301,11 @@
           </div>
           <div class="sa-actions-grid">
             <div class="sa-mini-btn gold" onclick="saEditUserCoins('${uid}')">🪙 رصيد</div>
-            <div class="sa-mini-btn cyan" onclick="saChangeUserId('${uid}')">🆔 ID</div>
+            <div class="sa-mini-btn cyan" onclick="saChangeUserId('${uid}')">🆔 تغيير ID</div>
+            <div class="sa-mini-btn orange" onclick="saSetCustomIdFrame('${uid}')">🖼️ إطار ID</div>
             <div class="sa-mini-btn purple" onclick="saSetUserVip('${uid}')">👑 VIP</div>
             <div class="sa-mini-btn ${isBanned ? 'green' : 'red'}" onclick="saToggleBanUser('${uid}', ${!isBanned})">
-              ${isBanned ? '✅ فك' : '🚫 حظر'}
+              ${isBanned ? '✅ فك حظر' : '🚫 حظر'}
             </div>
             <div class="sa-mini-btn del" onclick="saDeleteUserPermanently('${uid}')">🗑️ حذف</div>
           </div>
@@ -377,17 +317,39 @@
       listHtml = `<div style="text-align:center;color:#888;padding:20px;">لا يوجد أعضاء مطابقون للبحث.</div>`;
     }
 
-    const activeCount = Object.values(saUsersCache).filter(u => u && typeof u === "object" && !u.redirectedTo && !u.deletedForce).length;
     const searchInput = document.getElementById("sa-user-search-inp");
     if (!searchInput) {
       container.innerHTML = `
         <input type="text" id="sa-user-search-inp" class="sa-search-box" placeholder="🔍 ابحث بالاسم أو رقم الـ ID..." oninput="saRenderUsersTab(this.value)" value="${filterText || ''}">
-        <div style="font-size:11px;color:#aaa;margin-bottom:8px;">إجمالي المسجلين: <b>${activeCount}</b></div>
+        <div style="font-size:11px;color:#aaa;margin-bottom:8px;">إجمالي الحسابات: <b>${entries.length}</b></div>
         <div id="sa-users-list-wrap">${listHtml}</div>
       `;
     } else {
       const wrap = document.getElementById("sa-users-list-wrap");
       if (wrap) wrap.innerHTML = listHtml;
+    }
+  };
+
+  window.saSetCustomIdFrame = async function(uid) {
+    const u = saUsersCache[uid];
+    if (!u) return;
+    const currentFrame = u.customIdFrame || "";
+    const choice = prompt(
+      `تخصيص إطار ID حصري للمستخدم (${u.username || uid})\nالإطار الحالي: ${currentFrame || "تلقائي حسب VIP"}\n\nأدخل اسم ملف الصورة المرفوع على GitHub:\n• id_vip4.png (إطار الأسد الملكي)\n• أو أي اسم إطار حصري رفعته (مثل id_admin.png)\n• أو اكتب 0 لإزالة الإطار الحصري والعودة للتلقائي:`,
+      currentFrame || "id_vip4.png"
+    );
+    if (choice === null) return;
+    const clean = choice.trim();
+    const nextVal = (clean === "" || clean === "0") ? null : clean;
+
+    await fbSet(`users/${uid}/customIdFrame`, nextVal);
+    if (nextVal) saUsersCache[uid].customIdFrame = nextVal;
+    else delete saUsersCache[uid].customIdFrame;
+
+    const q = document.getElementById("sa-user-search-inp")?.value || "";
+    saRenderUsersTab(q);
+    if (typeof showToast === "function") {
+      showToast(nextVal ? `🖼️ تم منح إطار (${nextVal}) للعضو` : "✅ تمت إزالة الإطار الحصري");
     }
   };
 
@@ -420,7 +382,7 @@
 
     await fbSet(`users/${uid}/coins`, nextCoins);
     saUsersCache[uid].coins = nextCoins;
-    if (typeof userId !== "undefined" && String(userId) === String(uid) && typeof updateBalanceUI === "function") {
+    if (typeof userId !== "undefined" && userId === uid && typeof updateBalanceUI === "function") {
       updateBalanceUI(nextCoins, u.xp || 0);
     }
     const q = document.getElementById("sa-user-search-inp")?.value || "";
@@ -436,18 +398,19 @@
     const newUid = rawNewId.trim().replace(/[^a-zA-Z0-9_-]/g, "");
     if (!newUid || newUid === oldUid) return;
 
-    const freshUser = (await fbGet(`users/${oldUid}`)) || u;
-    const existingTarget = await fbGet(`users/${newUid}`);
-    if (existingTarget && !existingTarget.redirectedTo && !existingTarget.deletedForce) {
+    if (saUsersCache[newUid] && !saUsersCache[newUid].redirectedTo) {
       return alert("❌ هذا الـ ID مستخدم بالفعل لحساب آخر! اختر رقماً غيره.");
     }
 
-    const clonedUser = { ...freshUser, uid: newUid, id: newUid };
+    const uname = (u.username || u.name || "").trim();
+    const clonedUser = { ...u, uid: newUid, id: newUid };
     delete clonedUser.redirectedTo;
     delete clonedUser.redirectAt;
-    delete clonedUser.deletedForce;
 
     await fbSet(`users/${newUid}`, clonedUser);
+    if (uname) {
+      await fbSet(`username_to_uid/${encodeURIComponent(uname.toLowerCase())}`, newUid);
+    }
     await fbSet(`users/${oldUid}`, {
       redirectedTo: newUid,
       redirectAt: Date.now()
@@ -456,17 +419,23 @@
     delete saUsersCache[oldUid];
     saUsersCache[newUid] = clonedUser;
 
-    if (typeof userId !== "undefined" && String(userId) === String(oldUid)) {
-      applyLocalStorageIdSwap(oldUid, newUid, clonedUser);
-      await fbSet(`users/${oldUid}`, null);
-      alert(`✅ تم تغيير رقم ID حسابك إلى (${newUid}) مع كامل رصيدك (${Number(clonedUser.coins || 0).toLocaleString()} 🪙). سيتم تحديث الصفحة الآن.`);
-      location.reload();
+    if (typeof userId !== "undefined" && userId === oldUid) {
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && localStorage.getItem(k) === oldUid) localStorage.setItem(k, newUid);
+        }
+        localStorage.setItem("dola_uid", newUid);
+        localStorage.setItem("userId", newUid);
+      } catch (e) {}
+      alert(`✅ تم تغيير رقم ID حسابك إلى (${newUid}). سيتم تحديث الصفحة الآن لتفعيل الرقم الجديد.`);
+      window.location.href = window.location.pathname + "?id_updated=" + Date.now();
       return;
     }
 
     const q = document.getElementById("sa-user-search-inp")?.value || "";
     saRenderUsersTab(q);
-    if (typeof showToast === "function") showToast(`✅ تم نقل الحساب ورصيده إلى ID: ${newUid}`);
+    if (typeof showToast === "function") showToast(`✅ تم نقل الحساب إلى ID: ${newUid} وسيتم تحديثه تلقائياً عند اللاعب`);
   };
 
   window.saSetUserVip = async function(uid) {
@@ -508,44 +477,45 @@
   window.saDeleteUserPermanently = async function(uid) {
     const u = saUsersCache[uid];
     if (!u) return;
-    const uname = u.username || u.name || uid;
-    if (uname === OWNER_NAME || (typeof userId !== "undefined" && String(userId) === String(uid))) {
-      return alert("⚠️ لا يمكن حذف حساب المالك أو حسابك الحالي!");
-    }
+    const uname = (u.username || u.name || uid).trim();
+    if (uname === OWNER_NAME) return alert("⚠️ لا يمكن حذف حساب المالك الأساسي!");
 
-    const ok = confirm(
-      `⚠️ تحذير: حذف نهائي!\n\nهل أنت متأكد من حذف حساب (${uname} | ID: ${uid}) نهائياً من قاعدة البيانات؟\nسيتم مسح رصيده (${Number(u.coins || 0).toLocaleString()} 🪙) وبياناته بالكامل ولا يمكن التراجع!`
+    const confirmed = confirm(
+      `⚠️ تحذير: حذف نهائي!\n\nهل أنت متأكد من حذف حساب (${uname}) [ID: ${uid}] نهائياً من قاعدة البيانات؟\nسيتم مسح رصيده وبياناته وطرده من أي غرفة حالية.`
     );
-    if (!ok) return;
-
-    await fbSet(`users/${uid}`, { deletedForce: true, deletedAt: Date.now() });
+    if (!confirmed) return;
 
     try {
-      const rooms = await fbGet("rooms");
-      if (rooms && typeof rooms === "object") {
-        for (const [rId, rObj] of Object.entries(rooms)) {
-          if (rObj && rObj.seats) {
-            for (let s = 1; s <= 8; s++) {
-              if (rObj.seats["seat_" + s] && String(rObj.seats["seat_" + s].uid) === String(uid)) {
-                await fbSet(`rooms/${rId}/seats/seat_${s}`, null);
-              }
+      await fbSet(`users/${uid}`, null);
+      if (uname) {
+        await fbSet(`username_to_uid/${encodeURIComponent(uname.toLowerCase())}`, null);
+      }
+      const rooms = (await fbGet("rooms")) || {};
+      for (const [rId, rObj] of Object.entries(rooms)) {
+        if (!rObj || typeof rObj !== "object") continue;
+        if (rObj.presence && rObj.presence[uid]) {
+          await fbSet(`rooms/${rId}/presence/${uid}`, null);
+        }
+        if (rObj.hearts && rObj.hearts[uid]) {
+          await fbSet(`rooms/${rId}/hearts/${uid}`, null);
+        }
+        if (rObj.seats && typeof rObj.seats === "object") {
+          for (let i = 1; i <= 8; i++) {
+            const s = rObj.seats["seat_" + i];
+            if (s && s.uid === uid) {
+              await fbSet(`rooms/${rId}/seats/seat_${i}`, null);
             }
-          }
-          if (rObj && rObj.presence && rObj.presence[uid]) {
-            await fbSet(`rooms/${rId}/presence/${uid}`, null);
           }
         }
       }
-    } catch (e) {}
 
-    setTimeout(async () => {
-      try { await fbSet(`users/${uid}`, null); } catch (e) {}
-    }, 2500);
-
-    delete saUsersCache[uid];
-    const q = document.getElementById("sa-user-search-inp")?.value || "";
-    saRenderUsersTab(q);
-    if (typeof showToast === "function") showToast(`🗑️ تم حذف حساب (${uname}) نهائياً!`);
+      delete saUsersCache[uid];
+      const q = document.getElementById("sa-user-search-inp")?.value || "";
+      saRenderUsersTab(q);
+      if (typeof showToast === "function") showToast(`🗑️ تم حذف حساب (${uname}) نهائياً`);
+    } catch (e) {
+      alert("❌ حدث خطأ أثناء الحذف، حاول مرة أخرى.");
+    }
   };
 
   function saRenderRoomsTab() {
@@ -558,7 +528,7 @@
       return `
         <div class="sa-user-card" style="display:flex;justify-content:space-between;align-items:center;">
           <div>
-            <div style="font-size:13px;font-weight:bold;color:#fff;">🎙 ${r.name || rId}</div>
+            <div style="font-size:13px;font-weight:bold;color:#fff;">🎙 ${r.name || rId} ${r.password ? '🔒' : ''}</div>
             <div style="font-size:11px;color:#aaa;">المالك: ${r.owner || "غير معروف"}</div>
           </div>
           ${isOfficial
@@ -605,169 +575,167 @@
     if (typeof showToast === "function") showToast("🗑️ تم حذف الغرفة");
   };
 
-  // Split Stats & RTP Control: Independent Gifts System vs Independent Games System
   function saRenderStatsTab(adm) {
     const container = document.getElementById("sa-body-container");
     if (!container) return;
 
-    const giftsEnabled = adm.giftsStripsEnabled !== false;
-    const giftsRtp = typeof adm.giftsRtp === "number" ? adm.giftsRtp : (typeof adm.rtp === "number" ? adm.rtp : 85);
     const giftsProfit = Number(adm.giftsProfit !== undefined ? adm.giftsProfit : (adm.houseProfit || 0));
     const giftsPool = Number(adm.giftsPool !== undefined ? adm.giftsPool : (adm.prizePool || 5000));
+    const giftsRtp = Number(adm.giftsRtp !== undefined ? adm.giftsRtp : (adm.rtp || 85));
+    const giftsEnabled = adm.giftsStripsEnabled !== false;
 
-    const gamesEnabled = adm.gamesEnabled !== false;
-    const gamesRtp = typeof adm.gamesRtp === "number" ? adm.gamesRtp : (typeof adm.rtp === "number" ? adm.rtp : 75);
     const gamesProfit = Number(adm.gamesProfit || 0);
-    const gamesPool = Number(adm.gamesPool || 5000);
+    const gamesPool = Number(adm.gamesPool !== undefined ? adm.gamesPool : 5000);
+    const gamesRtp = Number(adm.gamesRtp !== undefined ? adm.gamesRtp : (adm.rtp || 80));
+    const gamesEnabled = adm.gamesEnabled !== false;
 
     container.innerHTML = `
-      <!-- 1. INDEPENDENT GIFTS & STRIPS SYSTEM -->
-      <div class="sa-panel-box" style="border-color:#ffd700;">
-        <div class="sa-sec-header">
-          <span style="font-size:14px;font-weight:bold;color:#ffd700;">🎁 نظام الهدايا وأشرطة الطش</span>
-          <button class="sa-toggle-pill ${giftsEnabled ? 'on' : 'off'}" onclick="saUpdateAdminField('giftsStripsEnabled', ${!giftsEnabled})">
+      <!-- 1. GIFTS & STRIPS SYSTEM -->
+      <div class="sa-panel-box gifts-theme">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span style="font-size:14px;font-weight:bold;color:#ff4081;">🎁 نظام الهدايا وأشرطة الطش</span>
+          <button class="sa-mini-btn ${giftsEnabled ? 'green' : 'red'}" style="padding:4px 10px;" onclick="saToggleSystem('giftsStripsEnabled', ${!giftsEnabled})">
             ${giftsEnabled ? '✅ الأشرطة مفعّلة' : '⛔ الأشرطة متوقفة'}
           </button>
         </div>
-
         <div class="sa-stat-grid">
           <div class="sa-stat-tile">
-            <div style="font-size:11px;color:#aaa;">💰 أرباح الهدايا</div>
-            <div style="font-size:17px;font-weight:bold;color:#00e676;margin-top:4px;">${giftsProfit.toLocaleString()} 🪙</div>
+            <div style="font-size:10px;color:#aaa;">💰 أرباح الهدايا (15%)</div>
+            <div style="font-size:16px;font-weight:bold;color:#00e676;margin-top:3px;">${giftsProfit.toLocaleString()} 🪙</div>
           </div>
           <div class="sa-stat-tile">
-            <div style="font-size:11px;color:#aaa;">🎰 صندوق أشرطة الهدايا</div>
-            <div style="font-size:17px;font-weight:bold;color:#ffd700;margin-top:4px;">${giftsPool.toLocaleString()} 🪙</div>
+            <div style="font-size:10px;color:#aaa;">🎰 صندوق أشرطة الهدايا (55%)</div>
+            <div style="font-size:16px;font-weight:bold;color:#ffd700;margin-top:3px;">${giftsPool.toLocaleString()} 🪙</div>
           </div>
         </div>
-
-        <div style="font-size:12.5px;font-weight:bold;color:#fff;margin-bottom:8px;">
-          🎛️ نسبة شيل الأشرطة (Gifts RTP): <span style="color:#00e5ff;">${giftsRtp}%</span>
-        </div>
+        <div style="font-size:12px;color:#fff;margin-bottom:6px;">🎛️ حظ أشرطة الطش (RTP): <b style="color:#ff80ab;">${giftsRtp}%</b></div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
           <button class="sa-mini-btn red" onclick="saUpdateAdminField('giftsRtp', 55)">صعب 55%</button>
           <button class="sa-mini-btn gold" onclick="saUpdateAdminField('giftsRtp', 85)">متوازن 85%</button>
-          <button class="sa-mini-btn green" onclick="saUpdateAdminField('giftsRtp', 110)">سخي 110%</button>
+          <button class="sa-mini-btn green" onclick="saUpdateAdminField('giftsRtp', 115)">سخي 115%</button>
         </div>
-        <button class="sa-full-btn" onclick="saTopUpSpecificPool('giftsPool', ${giftsPool})">➕ تغذية صندوق الهدايا (+10,000 🪙)</button>
-        <button class="sa-full-btn" style="background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;" onclick="saUpdateAdminField('giftsProfit', 0)">🔄 تصفير أرباح الهدايا</button>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:6px;">
+          <button class="sa-full-btn" style="margin-top:0;" onclick="saTopUpPoolField('giftsPool', 10000)">➕ شحن الصندوق +10k</button>
+          <button class="sa-full-btn" style="margin-top:0;background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;" onclick="saUpdateAdminField('giftsProfit', 0)">🔄 تصفير الأرباح</button>
+        </div>
       </div>
 
-      <!-- 2. INDEPENDENT GAMES SYSTEM -->
-      <div class="sa-panel-box" style="border-color:#00b0ff;">
-        <div class="sa-sec-header">
-          <span style="font-size:14px;font-weight:bold;color:#00e5ff;">🎮 نظام الألعاب (صاروخ / مناجم / بلينكو)</span>
-          <button class="sa-toggle-pill ${gamesEnabled ? 'on' : 'off'}" onclick="saUpdateAdminField('gamesEnabled', ${!gamesEnabled})">
+      <!-- 2. GAMES SYSTEM -->
+      <div class="sa-panel-box games-theme">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span style="font-size:14px;font-weight:bold;color:#40c4ff;">🎮 نظام الألعاب (صاروخ / مناجم / بلينكو)</span>
+          <button class="sa-mini-btn ${gamesEnabled ? 'green' : 'red'}" style="padding:4px 10px;" onclick="saToggleSystem('gamesEnabled', ${!gamesEnabled})">
             ${gamesEnabled ? '✅ الألعاب مفتوحة' : '⛔ الألعاب مغلقة'}
           </button>
         </div>
-
         <div class="sa-stat-grid">
           <div class="sa-stat-tile">
-            <div style="font-size:11px;color:#aaa;">💰 أرباح الألعاب</div>
-            <div style="font-size:17px;font-weight:bold;color:#00e676;margin-top:4px;">${gamesProfit.toLocaleString()} 🪙</div>
+            <div style="font-size:10px;color:#aaa;">💰 أرباح الألعاب</div>
+            <div style="font-size:16px;font-weight:bold;color:#00e676;margin-top:3px;">${gamesProfit.toLocaleString()} 🪙</div>
           </div>
           <div class="sa-stat-tile">
-            <div style="font-size:11px;color:#aaa;">🏆 صندوق جوائز الألعاب</div>
-            <div style="font-size:17px;font-weight:bold;color:#00e5ff;margin-top:4px;">${gamesPool.toLocaleString()} 🪙</div>
+            <div style="font-size:10px;color:#aaa;">🏆 صندوق جوائز الألعاب</div>
+            <div style="font-size:16px;font-weight:bold;color:#ffd700;margin-top:3px;">${gamesPool.toLocaleString()} 🪙</div>
           </div>
         </div>
-
-        <div style="font-size:12.5px;font-weight:bold;color:#fff;margin-bottom:8px;">
-          🎛️ نسبة حظ الألعاب (Games RTP): <span style="color:#00e5ff;">${gamesRtp}%</span>
-        </div>
+        <div style="font-size:12px;color:#fff;margin-bottom:6px;">🎛️ نسبة حظ اللاعبين بالألعاب: <b style="color:#40c4ff;">${gamesRtp}%</b></div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
           <button class="sa-mini-btn red" onclick="saUpdateAdminField('gamesRtp', 50)">صعب 50%</button>
-          <button class="sa-mini-btn gold" onclick="saUpdateAdminField('gamesRtp', 75)">متوازن 75%</button>
+          <button class="sa-mini-btn gold" onclick="saUpdateAdminField('gamesRtp', 80)">متوازن 80%</button>
           <button class="sa-mini-btn green" onclick="saUpdateAdminField('gamesRtp', 95)">سخي 95%</button>
         </div>
-        <button class="sa-full-btn" style="background:linear-gradient(90deg,#0288d1,#2979ff);" onclick="saTopUpSpecificPool('gamesPool', ${gamesPool})">➕ تغذية صندوق الألعاب (+10,000 🪙)</button>
-        <button class="sa-full-btn" style="background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;" onclick="saUpdateAdminField('gamesProfit', 0)">🔄 تصفير أرباح الألعاب</button>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:6px;">
+          <button class="sa-full-btn" style="margin-top:0;background:linear-gradient(90deg,#0288d1,#00b0ff);" onclick="saTopUpPoolField('gamesPool', 10000)">➕ شحن الصندوق +10k</button>
+          <button class="sa-full-btn" style="margin-top:0;background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;" onclick="saUpdateAdminField('gamesProfit', 0)">🔄 تصفير الأرباح</button>
+        </div>
       </div>
     `;
   }
 
+  window.saToggleSystem = async function(field, state) {
+    await fbSet(`admin/${field}`, state);
+    await saSwitchTab("stats");
+    if (typeof showToast === "function") showToast(state ? "✅ تم تفعيل القسم" : "⛔ تم إيقاف القسم");
+  };
+
   window.saUpdateAdminField = async function(field, val) {
     await fbSet(`admin/${field}`, val);
     await saSwitchTab("stats");
-    if (typeof showToast === "function") showToast("✅ تم تحديث إعدادات النظام بنجاح");
+    if (typeof showToast === "function") showToast("✅ تم تحديث إعدادات القسم بنجاح");
   };
 
-  window.saTopUpSpecificPool = async function(poolKey, currentVal) {
+  window.saTopUpPoolField = async function(poolField, amount) {
     const adm = (await fbGet("admin")) || {};
-    const base = typeof adm[poolKey] === "number" ? adm[poolKey] : Number(currentVal || 0);
-    const nextPool = base + 10000;
-    await fbSet(`admin/${poolKey}`, nextPool);
+    const nextPool = Number(adm[poolField] || 0) + amount;
+    await fbSet(`admin/${poolField}`, nextPool);
     await saSwitchTab("stats");
-    if (typeof showToast === "function") showToast("✅ تمت إضافة 10,000 كوينز للصندوق");
+    if (typeof showToast === "function") showToast(`✅ تمت إضافة ${amount.toLocaleString()} للصندوق`);
   };
 
+  function applyRedirectToDevice(oldUid, newUid) {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && localStorage.getItem(k) === oldUid) localStorage.setItem(k, newUid);
+      }
+      localStorage.setItem("dola_uid", newUid);
+      localStorage.setItem("userId", newUid);
+    } catch (e) {}
+    window.location.href = window.location.pathname + "?id_migrated=" + Date.now();
+  }
+
+  let checkInFlight = false;
   setInterval(async () => {
     try {
       injectProfileOwnerButton();
-      if (typeof userId !== "undefined" && userId && !migrationInProgress) {
-        const curUidStr = String(userId);
-        const uNode = await fbGet(`users/${curUidStr}`);
+      if (typeof userId === "undefined" || !userId || checkInFlight) return;
+      checkInFlight = true;
 
-        if (uNode && uNode.deletedForce) {
-          migrationInProgress = true;
-          await fbSet(`users/${curUidStr}`, null);
-          alert("🗑️ تم حذف هذا الحساب نهائياً من قِبل إدارة التطبيق.");
-          if (typeof window.executeDolaUniversalLogout === "function") {
-            window.executeDolaUniversalLogout();
-          } else {
-            try { localStorage.clear(); } catch (e) {}
-            location.reload();
-          }
+      const uData = await fbGet(`users/${userId}`);
+
+      if (uData && uData.redirectedTo && uData.redirectedTo !== userId) {
+        const targetUid = uData.redirectedTo;
+        await fbSet(`users/${userId}`, null).catch(() => {});
+        applyRedirectToDevice(userId, targetUid);
+        return;
+      }
+
+      const curName = (typeof username !== "undefined" && username) ? username.trim() : "";
+      const isGhostRecord = !uData || (uData.username === undefined && uData.name === undefined && uData.xp === undefined);
+      if (curName && isGhostRecord) {
+        const mappedUid = await fbGet(`username_to_uid/${encodeURIComponent(curName.toLowerCase())}`);
+        if (mappedUid && mappedUid !== userId) {
+          applyRedirectToDevice(userId, mappedUid);
           return;
         }
-
-        if (uNode && uNode.redirectedTo) {
-          migrationInProgress = true;
-          const targetNewId = String(uNode.redirectedTo);
-          const targetObj = await fbGet(`users/${targetNewId}`);
-          applyLocalStorageIdSwap(curUidStr, targetNewId, targetObj);
-          await fbSet(`users/${curUidStr}`, null);
-          alert(`🆔 تم تحديث رقم حسابك (ID) من الإدارة إلى (${targetNewId}) مع كامل رصيدك! سيتم تحديث التطبيق الآن.`);
-          location.reload();
-          return;
-        }
-
-        const curName = (typeof username !== "undefined" && username) ? String(username).trim() : "";
-        if (curName && (!uNode || (!uNode.username && !uNode.name) || (Number(uNode.coins || 0) <= 100 && Number(uNode.xp || 0) === 0))) {
-          const allUsers = await fbGet("users");
-          if (allUsers && typeof allUsers === "object") {
-            for (const [candidateId, candidateData] of Object.entries(allUsers)) {
-              if (candidateId === curUidStr || !candidateData || typeof candidateData !== "object" || candidateData.redirectedTo || candidateData.deletedForce) continue;
-              const candName = String(candidateData.username || candidateData.name || "").trim();
-              if (candName && candName === curName) {
-                const candScore = Number(candidateData.coins || 0) + Number(candidateData.xp || 0) + (Number(candidateData.vip || 0) * 1000);
-                const curScore = uNode ? (Number(uNode.coins || 0) + Number(uNode.xp || 0)) : 0;
-                if (candScore > curScore || !uNode) {
-                  migrationInProgress = true;
-                  applyLocalStorageIdSwap(curUidStr, candidateId, candidateData);
-                  if (uNode && curScore <= 100) {
-                    await fbSet(`users/${curUidStr}`, null);
-                  }
-                  alert(`✅ مرحباً (${curName})! تم ربط جهازك برقم حسابك المميز (${candidateId}) واستعادة رصيدك (${Number(candidateData.coins || 0).toLocaleString()} 🪙).`);
-                  location.reload();
-                  return;
-                }
+        const allUsers = await fbGet("users");
+        if (allUsers && typeof allUsers === "object") {
+          for (const [kUid, kObj] of Object.entries(allUsers)) {
+            if (kUid !== userId && kObj && typeof kObj === "object" && !kObj.redirectedTo) {
+              const dbUname = (kObj.username || kObj.name || "").trim().toLowerCase();
+              if (dbUname === curName.toLowerCase()) {
+                await fbSet(`username_to_uid/${encodeURIComponent(dbUname)}`, kUid).catch(() => {});
+                applyRedirectToDevice(userId, kUid);
+                return;
               }
             }
           }
         }
-
-        if (!isCurrentUserOwner() && uNode && uNode.banned) {
-          alert("🚫 تم حظر حسابك من قِبل إدارة التطبيق!");
-          if (typeof window.executeDolaUniversalLogout === "function") {
-            window.executeDolaUniversalLogout();
-          } else {
-            try { localStorage.clear(); } catch (e) {}
-            location.reload();
-          }
-        }
       }
-    } catch (e) {}
-  }, 2000);
+
+      if (uData && curName && !uData.redirectedTo) {
+        fbSet(`username_to_uid/${encodeURIComponent(curName.toLowerCase())}`, userId).catch(() => {});
+      }
+
+      if (uData && uData.banned && !isCurrentUserOwner()) {
+        alert("🚫 تم حظر حسابك من قِبل إدارة التطبيق!");
+        if (typeof window.executeDolaUniversalLogout === "function") window.executeDolaUniversalLogout();
+        else if (typeof logout === "function") logout();
+        else location.reload();
+      }
+    } catch (e) {
+    } finally {
+      checkInFlight = false;
+    }
+  }, 2200);
 })();

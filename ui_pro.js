@@ -1,12 +1,12 @@
-// Dola VoiceChat - Full-Screen Tab Views, VIP ID Frames, Compressed Gallery Avatar & Royal Winged Chairs (v11)
+// Dola VoiceChat - Full-Screen Tab Views, VIP & Exclusive ID Frames, Gallery Avatar & Royal Winged Chairs (v12)
 (function() {
   let currentLobbyTab = "rooms";
   let myProfilePhoto = "";
   let myCurrentVip = 0;
+  let myCustomIdFrame = "";
   let userPhotosCache = {};
   let lastPhotoFetchTime = 0;
 
-  // Clean SVG default silhouette avatar (WhatsApp/Facebook style)
   const DEFAULT_AVATAR_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">' +
       '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
@@ -18,7 +18,6 @@
     '</svg>'
   );
 
-  // 1. Enforce exact mobile 1:1 viewport scale
   let vpMeta = document.querySelector('meta[name="viewport"]');
   if (!vpMeta) {
     vpMeta = document.createElement("meta");
@@ -132,7 +131,6 @@
       display: none !important;
     }
 
-    /* Hide legacy emoji avatar grid in Profile */
     #avatar-grid,
     .avatar-grid,
     .avatar-options,
@@ -206,11 +204,11 @@
       font-weight: bold;
     }
 
-    /* Framed ID Badge Container */
+    /* Framed ID Badge Container (Transparent ID text centered inside frame plate) */
     .pro-id-frame-wrap {
       position: relative;
-      width: 240px;
-      height: 82px;
+      width: 246px;
+      height: 86px;
       margin: 2px auto 6px auto;
       display: flex;
       align-items: center;
@@ -239,21 +237,25 @@
     .pro-id-text {
       position: relative;
       z-index: 2;
+      background: transparent !important;
       font-size: 13px;
       font-weight: bold;
       color: #fff;
       letter-spacing: 0.8px;
-      text-shadow: 0 1px 4px #000, 0 0 8px rgba(0,0,0,0.9);
+      text-shadow: 0 1px 3px #000, 0 0 6px rgba(0,0,0,0.95);
       direction: ltr;
     }
-    .pro-id-frame-wrap.vip-4 .pro-id-text {
-      margin-top: 16px;
+    /* Positioned cleanly in the center of the lower red banner inside the Lion Frame */
+    .pro-id-frame-wrap.vip-4 .pro-id-text,
+    .pro-id-frame-wrap.custom-lion .pro-id-text {
+      margin-top: 30px;
       color: #ffe082;
-      font-size: 13px;
+      font-size: 12.5px;
     }
     .pro-id-frame-wrap.vip-1 .pro-id-text,
     .pro-id-frame-wrap.vip-2 .pro-id-text,
-    .pro-id-frame-wrap.vip-3 .pro-id-text {
+    .pro-id-frame-wrap.vip-3 .pro-id-text,
+    .pro-id-frame-wrap.custom-std .pro-id-text {
       margin-top: 4px;
     }
 
@@ -311,7 +313,6 @@
       font-size: 0 !important;
     }
 
-    /* Locked empty seat lock badge over the chair */
     #mics-grid .mic-circle.seat-locked::before {
       content: "🔒";
       position: absolute;
@@ -330,7 +331,6 @@
       z-index: 3;
     }
 
-    /* Seated Speaker Avatar centered cleanly on the Golden Throne */
     .chair-occupant-wrap {
       position: absolute;
       top: 46%;
@@ -610,13 +610,12 @@
   document.body.appendChild(roomNav);
 
   // ============================================================
-  // PRO PROFILE CARD: Framed ID + Compressed Gallery Photo
+  // PRO PROFILE CARD: Exclusive/VIP Framed ID + Gallery Avatar
   // ============================================================
   function buildProProfileCard() {
     const profModal = document.getElementById("profile-modal");
     if (!profModal) return;
 
-    // Hide legacy raw text blocks in profile-modal except modal-header, vip-store, super-admin, and logout
     Array.from(profModal.children).forEach(child => {
       const id = child.id || "";
       if (
@@ -651,7 +650,15 @@
     const photoSrc = myProfilePhoto || DEFAULT_AVATAR_SVG;
 
     let frameHtml = "";
-    if (myCurrentVip >= 1 && myCurrentVip <= 4) {
+    if (myCustomIdFrame) {
+      const lionCls = myCustomIdFrame.includes("vip4") ? "custom-lion" : "custom-std";
+      frameHtml = `
+        <div class="pro-id-frame-wrap ${lionCls}">
+          <img class="pro-id-frame-img" src="${myCustomIdFrame}" alt="ID Frame">
+          <span class="pro-id-text">ID: ${uId}</span>
+        </div>
+      `;
+    } else if (myCurrentVip >= 1 && myCurrentVip <= 4) {
       frameHtml = `
         <div class="pro-id-frame-wrap vip-${myCurrentVip}">
           <img class="pro-id-frame-img" src="id_vip${myCurrentVip}.png" alt="VIP ${myCurrentVip}">
@@ -686,7 +693,6 @@
     `;
   }
 
-  // Compress gallery photo to 150x150 JPEG (~9 KB) and save to Firebase
   window.handleProfilePhotoUpload = function(inputEl) {
     const file = inputEl.files && inputEl.files[0];
     if (!file) return;
@@ -702,7 +708,6 @@
         canvas.height = size;
         const ctx = canvas.getContext("2d");
 
-        // Center-crop square
         const minSide = Math.min(img.width, img.height);
         const sx = (img.width - minSide) / 2;
         const sy = (img.height - minSide) / 2;
@@ -741,6 +746,7 @@
         myProfilePhoto = u.photoUrl;
         userPhotosCache[userId] = u.photoUrl;
       }
+      myCustomIdFrame = (typeof u.customIdFrame === "string" && u.customIdFrame.trim()) ? u.customIdFrame.trim() : "";
       const activeVip = (u.vip && (!u.vipExpire || Date.now() <= u.vipExpire)) ? Number(u.vip) : 0;
       myCurrentVip = activeVip;
       buildProProfileCard();
@@ -787,7 +793,6 @@
           circle.appendChild(wrap);
         }
 
-        // Lazy-fetch speaker photo if not yet cached
         if (!photo && typeof fbGet === "function" && userPhotosCache[occ.uid] === undefined) {
           userPhotosCache[occ.uid] = "";
           fbGet("users/" + occ.uid + "/photoUrl").then(pUrl => {
@@ -809,7 +814,6 @@
     decorateChairsWithOccupants();
   };
 
-  // Ensure seat payload carries photoUrl when taking a seat
   const origClickSeat = window.clickSeat;
   if (typeof origClickSeat === "function") {
     window.clickSeat = async function(seatNum) {
@@ -879,7 +883,6 @@
     }
   }
 
-  // Inject dedicated top bar inside .gifts-panel
   const giftsPanel = document.querySelector(".gifts-panel");
   if (giftsPanel && !document.getElementById("gifts-drawer-topbar")) {
     const topBar = document.createElement("div");
@@ -1011,7 +1014,6 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Sync UI state continuously
   setInterval(() => {
     try {
       const isLoggedIn = (typeof userId !== "undefined" && !!userId);
@@ -1028,7 +1030,6 @@
 
       document.body.classList.add("dola-pro-ui");
 
-      // Refresh user photo/VIP periodically (every 6s)
       if (Date.now() - lastPhotoFetchTime > 6000) {
         lastPhotoFetchTime = Date.now();
         syncMyProfileData();
