@@ -1,4 +1,4 @@
-// Dola VoiceChat - Full-Screen Tab Views, VIP & Exclusive ID Frames, Gallery Avatar & Royal Winged Chairs (v12)
+// Dola VoiceChat - Full-Screen Tab Views, VIP & Exclusive ID Frames (x-series + standard), Gallery Avatar & Royal Winged Chairs (v13)
 (function() {
   let currentLobbyTab = "rooms";
   let myProfilePhoto = "";
@@ -43,7 +43,6 @@
       padding-bottom: 86px !important;
     }
 
-    /* Slim Lobby Top Bar */
     #dola-slim-top {
       display: flex;
       justify-content: space-between;
@@ -71,7 +70,6 @@
       cursor: pointer;
     }
 
-    /* Tab Visibility */
     body.dola-pro-ui.tab-games #lobby-section,
     body.dola-pro-ui.tab-profile #lobby-section,
     body.dola-pro-ui.tab-games #rooms-section,
@@ -85,7 +83,6 @@
       display: none !important;
     }
 
-    /* Full-Screen Tab Pages in Lobby */
     body.dola-pro-ui:not(.in-room) #games-modal,
     body.dola-pro-ui:not(.in-room) #profile-modal {
       position: static !important;
@@ -106,7 +103,6 @@
       display: none !important;
     }
 
-    /* Games Modal inside Room */
     body.dola-pro-ui.in-room #games-modal {
       position: fixed !important;
       top: auto !important;
@@ -138,7 +134,6 @@
       display: none !important;
     }
 
-    /* Custom Pro Profile Header Card */
     #dola-pro-profile-card {
       background: linear-gradient(180deg, #1d1d38 0%, #121226 100%);
       border: 1px solid #353560;
@@ -204,7 +199,7 @@
       font-weight: bold;
     }
 
-    /* Framed ID Badge Container (Transparent ID text centered inside frame plate) */
+    /* Framed ID Badge Container */
     .pro-id-frame-wrap {
       position: relative;
       width: 246px;
@@ -245,16 +240,17 @@
       text-shadow: 0 1px 3px #000, 0 0 6px rgba(0,0,0,0.95);
       direction: ltr;
     }
-    /* Positioned cleanly in the center of the lower red banner inside the Lion Frame */
-    .pro-id-frame-wrap.vip-4 .pro-id-text,
-    .pro-id-frame-wrap.custom-lion .pro-id-text {
+    /* Exclusive x-series frames (x1.png, x2.png...) have tall top crest -> text sits in lower banner */
+    .pro-id-frame-wrap.custom-crest .pro-id-text {
       margin-top: 30px;
       color: #ffe082;
       font-size: 12.5px;
     }
+    /* Standard VIP & regular custom frames -> text centered vertically */
     .pro-id-frame-wrap.vip-1 .pro-id-text,
     .pro-id-frame-wrap.vip-2 .pro-id-text,
     .pro-id-frame-wrap.vip-3 .pro-id-text,
+    .pro-id-frame-wrap.vip-4 .pro-id-text,
     .pro-id-frame-wrap.custom-std .pro-id-text {
       margin-top: 4px;
     }
@@ -271,9 +267,7 @@
       align-items: center;
     }
 
-    /* ============================================================
-       ROYAL WINGED CHAIRS FOR ROOM SEATS (Zero Wing Overlap)
-       ============================================================ */
+    /* Royal Winged Chairs */
     #mics-grid {
       display: grid !important;
       grid-template-columns: repeat(4, 1fr) !important;
@@ -378,7 +372,6 @@
       text-align: center !important;
     }
 
-    /* Android-style Lobby Bottom Navigation */
     #dola-lobby-nav {
       display: none;
       position: fixed !important;
@@ -416,7 +409,6 @@
       margin-bottom: 3px;
     }
 
-    /* Room Bottom Action Bar */
     #dola-room-nav {
       display: none;
       position: fixed !important;
@@ -464,7 +456,6 @@
       border-color: #82b1ff;
     }
 
-    /* Collapsible Gifts Drawer inside Room */
     body.dola-pro-ui .gifts-panel {
       display: none;
       position: fixed !important;
@@ -563,7 +554,6 @@
   `;
   document.head.appendChild(style);
 
-  // Create slim top bar
   const slimTop = document.createElement("div");
   slimTop.id = "dola-slim-top";
   slimTop.style.display = "none";
@@ -579,7 +569,6 @@
   comboCoinsHud.innerHTML = `🪙 <span id="combo-coins-val">0</span>`;
   document.body.appendChild(comboCoinsHud);
 
-  // Create Lobby Bottom Nav
   const lobbyNav = document.createElement("div");
   lobbyNav.id = "dola-lobby-nav";
   lobbyNav.innerHTML = `
@@ -598,7 +587,6 @@
   `;
   document.body.appendChild(lobbyNav);
 
-  // Create Room Bottom Nav
   const roomNav = document.createElement("div");
   roomNav.id = "dola-room-nav";
   roomNav.innerHTML = `
@@ -609,9 +597,6 @@
   `;
   document.body.appendChild(roomNav);
 
-  // ============================================================
-  // PRO PROFILE CARD: Exclusive/VIP Framed ID + Gallery Avatar
-  // ============================================================
   function buildProProfileCard() {
     const profModal = document.getElementById("profile-modal");
     if (!profModal) return;
@@ -651,9 +636,11 @@
 
     let frameHtml = "";
     if (myCustomIdFrame) {
-      const lionCls = myCustomIdFrame.includes("vip4") ? "custom-lion" : "custom-std";
+      const fileLower = myCustomIdFrame.toLowerCase();
+      const isCrestFrame = /^x\d+/.test(fileLower);
+      const cls = isCrestFrame ? "custom-crest" : "custom-std";
       frameHtml = `
-        <div class="pro-id-frame-wrap ${lionCls}">
+        <div class="pro-id-frame-wrap ${cls}">
           <img class="pro-id-frame-img" src="${myCustomIdFrame}" alt="ID Frame">
           <span class="pro-id-text">ID: ${uId}</span>
         </div>
@@ -753,9 +740,6 @@
     } catch (e) {}
   }
 
-  // ============================================================
-  // ROYAL WINGED CHAIRS: Render Speaker Photo/Avatar on Throne
-  // ============================================================
   function decorateChairsWithOccupants() {
     const circles = document.querySelectorAll("#mics-grid .mic-circle");
     if (!circles || !circles.length) return;
@@ -830,9 +814,6 @@
     };
   }
 
-  // ============================================================
-  // UNIVERSAL LOGOUT FUNCTION
-  // ============================================================
   window.executeDolaUniversalLogout = function() {
     try {
       if (typeof activeRoomId !== "undefined" && activeRoomId && typeof leaveRoom === "function") {
