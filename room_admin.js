@@ -1,8 +1,7 @@
-// Dola VoiceChat - Room Owner & Moderators Panel (Room Password + Room Mods + Full Background + Auto-Cleanup)
+// Dola VoiceChat - Room Owner & Moderators Panel (Auto Owner-Name Sync + Room Password + Room Mods + Full Background + Auto-Cleanup)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
-  let selectedSeatForAction = null;
   let lastCheckedRoomMeta = "";
 
   const PRESET_BACKGROUNDS = [
@@ -31,7 +30,6 @@
       display: none;
     }
 
-    /* Room Admin / Mod Control Drawer */
     #dola-room-admin-drawer {
       display: none;
       position: fixed;
@@ -120,7 +118,6 @@
       white-space: nowrap;
     }
 
-    /* Seat Quick Action Popup */
     #dola-seat-action-modal {
       display: none;
       position: fixed;
@@ -143,7 +140,6 @@
       box-shadow: 0 10px 30px rgba(0,0,0,0.9);
     }
 
-    /* Room Password Entry Modal */
     #dola-room-pass-modal {
       display: none;
       position: fixed;
@@ -182,38 +178,53 @@
   `;
   document.head.appendChild(style);
 
-  // Create Admin/Mod Drawer
   const drawer = document.createElement("div");
   drawer.id = "dola-room-admin-drawer";
   document.body.appendChild(drawer);
 
-  // Create Seat Action Popup
   const seatPopup = document.createElement("div");
   seatPopup.id = "dola-seat-action-modal";
   seatPopup.onclick = function(e) { if (e.target === seatPopup) seatPopup.classList.remove("open"); };
   document.body.appendChild(seatPopup);
 
-  // Create Room Password Prompt Modal
   const passModal = document.createElement("div");
   passModal.id = "dola-room-pass-modal";
   document.body.appendChild(passModal);
 
   function isAppSuperOwner() {
-    return (typeof username !== "undefined" && username === OWNER_NAME);
+    return (typeof username !== "undefined" && username && username.trim().toLowerCase() === OWNER_NAME);
   }
 
   function isRoomOwner(rObj) {
     if (!rObj || typeof userId === "undefined") return false;
     if (isAppSuperOwner()) return true;
-    if (rObj.ownerId && rObj.ownerId === userId) return true;
-    if (typeof username !== "undefined" && rObj.owner && rObj.owner === username) return true;
+    const myUidStr = String(userId).trim();
+    if (rObj.ownerId && String(rObj.ownerId).trim() === myUidStr) return true;
+    if (rObj.creatorId && String(rObj.creatorId).trim() === myUidStr) return true;
+    if (typeof username !== "undefined" && username) {
+      const myNameClean = username.trim().toLowerCase();
+      const possibleOwners = [rObj.owner, rObj.ownerName, rObj.creator, rObj.creatorName];
+      for (const po of possibleOwners) {
+        if (po && String(po).trim().toLowerCase() === myNameClean) {
+          return true;
+        }
+      }
+    }
     return false;
   }
 
   function isRoomModerator(rObj) {
     if (!rObj || typeof userId === "undefined") return false;
     if (isRoomOwner(rObj)) return true;
-    return !!(rObj.mods && rObj.mods[userId]);
+    const myUidStr = String(userId).trim();
+    if (rObj.mods && rObj.mods[myUidStr]) return true;
+    if (typeof username !== "undefined" && username && rObj.mods) {
+      const myNameClean = username.trim().toLowerCase();
+      for (const val of Object.values(rObj.mods)) {
+        if (typeof val === "string" && val.trim().toLowerCase() === myNameClean) return true;
+      }
+    }
+    return false;
   }
 
   function ensureAdminNavButton() {
@@ -249,9 +260,6 @@
     }
   }
 
-  // ============================================================
-  // ROOM PASSWORD GATEKEEPER
-  // ============================================================
   function verifyRoomPasswordGate(rId, rObj) {
     if (!rObj || !rObj.password) {
       passModal.classList.remove("open");
@@ -309,9 +317,6 @@
     }
   };
 
-  // ============================================================
-  // ROOM ADMIN & MODERATOR DRAWER
-  // ============================================================
   window.toggleRoomAdminDrawer = async function(forceState) {
     if (!isRoomModerator(currentRoomObj)) return;
     const willOpen = (typeof forceState === "boolean") ? forceState : !drawer.classList.contains("open");
@@ -345,7 +350,7 @@
               <button class="ra-btn red" style="padding:3px 8px;font-size:11px;" onclick="raRemoveModerator('${mUid}')">إزالة</button>
             </div>
           `).join("")
-        : `<div style="font-size:11px;color:#888;margin-bottom:6px;">لا يوجد مشرفون معيّنون حالياً (اضغط على أي متحدث على المايك لتعيينه مشرفاً).</div>`;
+        : `<div style="font-size:11px;color:#888;margin-bottom:6px;">لا يوجد مشرفون معيّنون حالياً (اضغط على أي متحدث على الكرسي لتعيينه مشرفاً).</div>`;
 
       ownerOnlyHtml = `
         <div class="ra-section-title">🔐 خصوصية وقفل الغرفة (للمالك فقط)</div>
@@ -391,9 +396,6 @@
     `;
   }
 
-  // ============================================================
-  // SEAT CLICK INTERCEPTOR (Owner & Moderators Menu)
-  // ============================================================
   const origClickSeat = window.clickSeat;
   window.clickSeat = async function(seatNum) {
     if (!activeRoomId) {
@@ -406,15 +408,13 @@
     const occ = (typeof seatsData === "object" && seatsData) ? seatsData["seat_" + seatNum] : null;
     const isLocked = !!(currentRoomObj && currentRoomObj.lockedSeats && currentRoomObj.lockedSeats["seat_" + seatNum]);
 
-    // Normal user trying to sit on a locked seat
     if (isLocked && !canManage && (!occ || !occ.uid)) {
       if (typeof showToast === "function") showToast("🔒 هذا الكرسي مقفول من قِبل إدارة الغرفة!");
       return;
     }
 
-    // If manager clicks another user's seat OR a locked empty seat, open quick action menu
     if (canManage) {
-      if (occ && occ.uid && occ.uid !== userId) {
+      if (occ && occ.uid && String(occ.uid) !== String(userId)) {
         openSeatManagementPopup(seatNum, occ, ownerMode);
         return;
       }
@@ -453,7 +453,9 @@
   };
 
   function openSeatManagementPopup(seatNum, occ, ownerMode) {
-    const targetIsOwner = (currentRoomObj && currentRoomObj.ownerId === occ.uid) || occ.name === OWNER_NAME;
+    const targetIsOwner = (currentRoomObj && String(currentRoomObj.ownerId) === String(occ.uid)) ||
+                          (currentRoomObj && currentRoomObj.owner && occ.name && String(currentRoomObj.owner).trim() === String(occ.name).trim()) ||
+                          occ.name === OWNER_NAME;
     const targetIsMod = !!(currentRoomObj && currentRoomObj.mods && currentRoomObj.mods[occ.uid]);
 
     let modAssignBtn = "";
@@ -484,9 +486,6 @@
     seatPopup.classList.add("open");
   }
 
-  // ============================================================
-  // MANAGEMENT ACTIONS
-  // ============================================================
   window.raAddModerator = async function(targetUid, targetName) {
     seatPopup.classList.remove("open");
     if (!activeRoomId || !isRoomOwner(currentRoomObj)) return;
@@ -663,9 +662,6 @@
     }
   }
 
-  // ============================================================
-  // PERIODIC ROOM SYNC (Presence, Kicks, Password, Empty Room Cleanup)
-  // ============================================================
   let roomSyncBusy = false;
   setInterval(async () => {
     try {
@@ -680,7 +676,12 @@
         }
         currentRoomObj = rObj;
 
-        // Check if current user was kicked
+        // Auto-sync ownerId if room owner changed their ID earlier
+        if (!isAppSuperOwner() && isRoomOwner(rObj) && String(rObj.ownerId || "") !== String(userId)) {
+          rObj.ownerId = String(userId);
+          await fbSet(`rooms/${activeRoomId}/ownerId`, String(userId)).catch(() => {});
+        }
+
         if (rObj.kicked && rObj.kicked[userId] && !isRoomOwner(rObj)) {
           const kickTime = Number(rObj.kicked[userId] || 0);
           if (Date.now() - kickTime < 5 * 60 * 1000) {
@@ -691,13 +692,9 @@
           }
         }
 
-        // Verify Password
         verifyRoomPasswordGate(activeRoomId, rObj);
-
-        // Heartbeat presence
         await fbSet(`rooms/${activeRoomId}/presence/${userId}`, Date.now()).catch(() => {});
 
-        // Apply room background & seat locks
         const metaSig = (rObj.background || "") + JSON.stringify(rObj.lockedSeats || {});
         if (metaSig !== lastCheckedRoomMeta) {
           lastCheckedRoomMeta = metaSig;
@@ -712,14 +709,12 @@
         passModal.classList.remove("open");
         applyRoomBackground("");
 
-        // Decorate locked rooms in lobby list with lock icon
         const allRooms = await fbGet("rooms");
         if (allRooms && typeof allRooms === "object") {
           const now = Date.now();
           for (const [rId, r] of Object.entries(allRooms)) {
             if (!r || typeof r !== "object") continue;
 
-            // Add lock icon to lobby room title if password protected
             if (r.password && r.name) {
               document.querySelectorAll("#rooms-list .room-card, .rooms-list-container .room-card, #rooms-list div").forEach(el => {
                 if (el.children.length === 0 && el.innerText && el.innerText.trim() === r.name.trim()) {
@@ -728,7 +723,6 @@
               });
             }
 
-            // Auto-cleanup empty non-official rooms after 35s
             const isOfficial = (r.owner || "").trim() === "الإدارة" || rId === "official_room" || rId === "room_admin";
             if (isOfficial) continue;
 
