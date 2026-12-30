@@ -1,6 +1,6 @@
 (function(){
   const ADMIN_PIN = "9704";
-  let gameWinRate = 75; // Default RTP 75% (House Edge 25%)
+  let gameWinRate = 85; // Synced with admin/rtp
   let activeNewGame = "crash";
   let gBet = 10;
 
@@ -47,17 +47,38 @@
   `;
   document.head.appendChild(style);
 
-  // Sync win rate from Firebase
+  // Unified Admin Pool & RTP Sync (reads/writes directly to 'admin' node used by super_admin.js & gifts_pro.js)
+  async function syncGamesPool(poolAdd, houseAdd, payoutSub){
+    try{
+      if(typeof fbGet !== "function" || typeof fbSet !== "function") return;
+      const adm = (await fbGet("admin")) || { rtp: 85, houseProfit: 0, prizePool: 5000 };
+      const nextProfit = Math.max(0, Number(adm.houseProfit || 0) + Number(houseAdd || 0));
+      const nextPool = Math.max(0, Number(adm.prizePool || 0) + Number(poolAdd || 0) - Number(payoutSub || 0));
+      await Promise.all([
+        fbSet("admin/houseProfit", nextProfit),
+        fbSet("admin/prizePool", nextPool)
+      ]);
+      const statsEl = document.getElementById("admin-pool-stats");
+      if(statsEl){
+        statsEl.innerHTML = `💰 أرباح الإدارة: <b>${nextProfit.toLocaleString()} 🪙</b> | 🏆 صندوق الجوائز: <b>${nextPool.toLocaleString()} 🪙</b>`;
+      }
+    }catch(e){}
+  }
+
   async function syncWinRate(){
     try{
       if(typeof fbGet === "function"){
-        const rate = await fbGet("settings/game_win_rate");
-        if(typeof rate === "number" && rate >= 10 && rate <= 95){
+        const adm = await fbGet("admin");
+        const rate = (adm && typeof adm.rtp === "number") ? adm.rtp : await fbGet("settings/game_win_rate");
+        if(typeof rate === "number" && rate >= 10 && rate <= 150){
           gameWinRate = rate;
+          const clampedSlider = Math.min(120, Math.max(10, rate));
           const slider = document.getElementById("admin-rtp-slider");
           const valLabel = document.getElementById("admin-rtp-val");
-          if(slider) slider.value = rate;
+          const edgeLabel = document.getElementById("admin-edge-val");
+          if(slider) slider.value = clampedSlider;
           if(valLabel) valLabel.innerText = rate + "%";
+          if(edgeLabel) edgeLabel.innerText = Math.max(0, 100 - rate) + "%";
         }
       }
     }catch(e){}
@@ -78,13 +99,13 @@
 
       <div id="admin-panel-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <span style="color:#ffd700;font-weight:bold;font-size:12px;">⚙️ لوحة تحكم المالك (نسبة الربح)</span>
+          <span style="color:#ffd700;font-weight:bold;font-size:12px;">⚙️ لوحة تحكم المالك (نسبة الربح الموحدة)</span>
           <button onclick="document.getElementById('admin-panel-box').style.display='none'" style="background:#444;color:#fff;border:none;border-radius:6px;padding:2px 8px;font-size:10px;cursor:pointer;">إخفاء</button>
         </div>
         <div style="font-size:11px;color:#ccc;margin-bottom:4px;">
-          نسبة حظ اللاعبين العامة: <b id="admin-rtp-val" style="color:#00e676;">${gameWinRate}%</b> (ربح النظام: <span id="admin-edge-val">${100-gameWinRate}%</span>)
+          نسبة حظ اللاعبين العامة: <b id="admin-rtp-val" style="color:#00e676;">${gameWinRate}%</b> (ربح النظام: <span id="admin-edge-val">${Math.max(0, 100-gameWinRate)}%</span>)
         </div>
-        <input type="range" id="admin-rtp-slider" min="10" max="95" value="${gameWinRate}" style="width:100%;margin-bottom:8px;" oninput="previewAdminRTP(this.value)">
+        <input type="range" id="admin-rtp-slider" min="10" max="120" value="${Math.min(120, gameWinRate)}" style="width:100%;margin-bottom:8px;" oninput="previewAdminRTP(this.value)">
         <button onclick="saveAdminRTP()" style="width:100%;background:#00c853;color:#000;font-weight:bold;border:none;padding:6px;border-radius:8px;font-size:12px;cursor:pointer;margin-bottom:8px;">💾 حفظ النسبة للجميع</button>
         <div id="admin-pool-stats" style="font-size:11px;color:#ffd700;background:#10101e;padding:6px;border-radius:8px;text-align:center;">جاري جلب أرباح الصندوق...</div>
       </div>
@@ -176,11 +197,9 @@
 
   // --- CRASH GAME LOGIC ---
   function computeCrashPoint(){
-    // Adjusted by gameWinRate (10..95)
-    const factor = gameWinRate / 100;
+    const factor = Math.min(1.25, gameWinRate / 100);
     const r = Math.random();
-    // Instant crash chance increases as gameWinRate decreases
-    const instantCrashProb = Math.max(0.04, 0.35 * (1 - factor));
+    const instantCrashProb = Math.max(0.03, 0.35 * (1 - Math.min(0.95, factor)));
     if(r < instantCrashProb) return 1.00;
     const raw = (0.95 * factor) / (1 - Math.random() * 0.92);
     return Math.min(25.0, Math.max(1.03, parseFloat(raw.toFixed(2))));
@@ -195,7 +214,7 @@
       let newBal = currentCoins - crashBetPlaced;
       updateCoinsUI(newBal);
       await fbSet("users/"+userId+"/coins", newBal);
-      await updateSystemPool(Math.floor(crashBetPlaced*0.8), Math.floor(crashBetPlaced*0.2), 0);
+      await syncGamesPool(Math.floor(crashBetPlaced*0.8), Math.floor(crashBetPlaced*0.2), 0);
 
       crashMult = 1.00;
       crashPoint = computeCrashPoint();
@@ -216,7 +235,6 @@
       let step = 0;
       crashInterval = setInterval(async ()=>{
         step++;
-        // Gradual realistic acceleration
         const inc = crashMult < 1.5 ? 0.02 : (crashMult < 3 ? 0.04 : 0.08);
         crashMult = parseFloat((crashMult + inc).toFixed(2));
         disp.innerText = crashMult.toFixed(2) + "x";
@@ -240,7 +258,6 @@
         }
       }, 160);
     } else {
-      // Cash out!
       clearInterval(crashInterval);
       crashRunning = false;
       window.isPlayingGame = false;
@@ -248,8 +265,8 @@
       let newBal = currentCoins + winAmt;
       updateCoinsUI(newBal);
       await fbSet("users/"+userId+"/coins", newBal);
-      await updateSystemPool(0, 0, winAmt);
-      if(typeof playSoundEffect === "function") playSoundEffect("win");
+      await syncGamesPool(0, 0, winAmt);
+      if(typeof playSoundEffect === "function") playSoundEffect("win", winAmt >= 500);
 
       const disp = document.getElementById("crash-mult-display");
       const btn = document.getElementById("crash-action-btn");
@@ -278,7 +295,6 @@
   }
 
   function calcMinesMultiplier(gemsFound, bombs){
-    // Realistic gradual multiplier scaled by bombs count
     const baseStep = bombs === 3 ? 0.11 : (bombs === 5 ? 0.20 : 0.48);
     let m = 1.0;
     for(let i=0;i<gemsFound;i++){
@@ -297,9 +313,8 @@
       let newBal = currentCoins - minesBetPlaced;
       updateCoinsUI(newBal);
       await fbSet("users/"+userId+"/coins", newBal);
-      await updateSystemPool(Math.floor(minesBetPlaced*0.8), Math.floor(minesBetPlaced*0.2), 0);
+      await syncGamesPool(Math.floor(minesBetPlaced*0.8), Math.floor(minesBetPlaced*0.2), 0);
 
-      // Generate grid with dynamic house edge adjustment
       minesGrid = Array(25).fill("gem");
       let placed = 0;
       while(placed < minesBombsCount){
@@ -316,7 +331,6 @@
       btn.innerText = `💰 سحب (${minesBetPlaced} 🪙)`;
       renderEmptyMinesBoard();
     } else {
-      // Cashout Mines
       const gemsCount = minesRevealed.filter(Boolean).length;
       if(gemsCount === 0){
         if(typeof showToast === "function") showToast("⚠️ افتح مربعاً واحداً على الأقل قبل السحب!");
@@ -328,8 +342,8 @@
       let newBal = currentCoins + winAmt;
       updateCoinsUI(newBal);
       await fbSet("users/"+userId+"/coins", newBal);
-      await updateSystemPool(0, 0, winAmt);
-      if(typeof playSoundEffect === "function") playSoundEffect("win");
+      await syncGamesPool(0, 0, winAmt);
+      if(typeof playSoundEffect === "function") playSoundEffect("win", winAmt >= 500);
 
       revealAllMines();
       document.getElementById("mines-status").innerHTML = `<span style="color:#00e676;font-weight:bold;">💎 مبروك! سحبت ${winAmt} كوينز (${minesMult}x)!</span>`;
@@ -346,8 +360,7 @@
 
   window.clickMineCell = async function(idx){
     if(!minesRunning || minesRevealed[idx]) return;
-    // Dynamic house edge check: if RTP is lowered, slightly higher chance to swap to a hidden bomb
-    const houseBias = Math.max(0, (80 - gameWinRate) / 140);
+    const houseBias = Math.max(0, (85 - gameWinRate) / 140);
     if(minesGrid[idx] === "gem" && Math.random() < houseBias){
       const hiddenBombIdx = minesGrid.findIndex((v, i) => v === "bomb" && !minesRevealed[i]);
       if(hiddenBombIdx !== -1){
@@ -397,7 +410,6 @@
     if(!canvas) return;
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    // Draw pyramid of pegs (6 rows)
     ctx.fillStyle = "#aaa";
     const rows = 6;
     for(let r=0; r<rows; r++){
@@ -428,18 +440,15 @@
     let newBal = currentCoins - bet;
     updateCoinsUI(newBal);
     await fbSet("users/"+userId+"/coins", newBal);
-    await updateSystemPool(Math.floor(bet*0.8), Math.floor(bet*0.2), 0);
+    await syncGamesPool(Math.floor(bet*0.8), Math.floor(bet*0.2), 0);
 
     const status = document.getElementById("plinko-status");
     status.innerText = "الكرة تسقط...";
 
-    // 7 slots: [5x, 1.8x, 1.1x, 0.3x, 1.1x, 1.8x, 5x]
     const slotMults = [5.0, 1.8, 1.1, 0.3, 1.1, 1.8, 5.0];
-    // Decide path across 6 steps (0 = left, 1 = right), biased toward center based on gameWinRate
     let slotIndex = 0;
-    const edgePull = (gameWinRate / 100) * 0.5; // max 0.475
+    const edgePull = Math.min(0.48, (gameWinRate / 100) * 0.45);
     for(let step=0; step<6; step++){
-      // Pull toward center (step/2) if gameWinRate is lower
       const centerBias = (slotIndex < step/2) ? (0.5 + (0.5 - edgePull)) : (0.5 - (0.5 - edgePull));
       if(Math.random() < centerBias) slotIndex++;
     }
@@ -464,10 +473,10 @@
         newBal = currentCoins + winAmt;
         updateCoinsUI(newBal);
         await fbSet("users/"+userId+"/coins", newBal);
-        await updateSystemPool(0, 0, winAmt);
+        await syncGamesPool(0, 0, winAmt);
 
         if(mult >= 1.0){
-          if(typeof playSoundEffect === "function") playSoundEffect("win");
+          if(typeof playSoundEffect === "function") playSoundEffect("win", winAmt >= 500);
           status.innerHTML = `<span style="color:#00e676;font-weight:bold;">⚪ نزلت في خانة ${mult}x! ربحت ${winAmt} كوينز!</span>`;
           if(winAmt >= 500 && typeof triggerGlobalBanner === "function"){
             await triggerGlobalBanner(`⚪ ضربة بلينكو! (${username}) أسقط الكرة في ${mult}x وربح ${winAmt} كوينز!`);
@@ -492,7 +501,6 @@
   };
 
   async function showAdminPanel(){
-    // Ensure games modal is open
     const modal = document.getElementById("games-modal");
     if(modal && modal.style.display !== "block"){
       if(typeof toggleGamesModal === "function") toggleGamesModal(true);
@@ -501,27 +509,26 @@
     if(box) box.style.display = "block";
     await syncWinRate();
     try{
-      const pool = (await fbGet("system_pool")) || {jackpot_pool:0, admin_profit:0};
+      const adm = (await fbGet("admin")) || { prizePool: 0, houseProfit: 0 };
       const statsEl = document.getElementById("admin-pool-stats");
       if(statsEl){
-        statsEl.innerHTML = `💰 أرباح الإدارة: <b>${pool.admin_profit||0} 🪙</b> | 🏆 صندوق الجوائز: <b>${pool.jackpot_pool||0} 🪙</b>`;
+        statsEl.innerHTML = `💰 أرباح الإدارة: <b>${Number(adm.houseProfit||0).toLocaleString()} 🪙</b> | 🏆 صندوق الجوائز: <b>${Number(adm.prizePool||0).toLocaleString()} 🪙</b>`;
       }
     }catch(e){}
   }
 
   window.previewAdminRTP = function(val){
     document.getElementById("admin-rtp-val").innerText = val + "%";
-    document.getElementById("admin-edge-val").innerText = (100 - val) + "%";
+    document.getElementById("admin-edge-val").innerText = Math.max(0, 100 - val) + "%";
   };
 
   window.saveAdminRTP = async function(){
     const val = parseInt(document.getElementById("admin-rtp-slider").value);
     gameWinRate = val;
-    await fbSet("settings/game_win_rate", val);
-    if(typeof showToast === "function") showToast(`✅ تم تحديث نسبة حظ اللاعبين إلى ${val}% للجميع!`);
+    await fbSet("admin/rtp", val);
+    if(typeof showToast === "function") showToast(`✅ تم تحديث نسبة حظ اللاعبين الموحدة إلى ${val}% للجميع!`);
   };
 
-  // Intercept secret chat command: /admin9704
   function hookSecretChatCommand(){
     if(typeof window.sendChat === "function" && !window._adminChatHooked){
       window._adminChatHooked = true;
@@ -538,7 +545,6 @@
     }
   }
 
-  // Initialize
   initNewGamesUI();
   syncWinRate();
   hookSecretChatCommand();
