@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Owner & Moderators Panel (v14 - Auto Owner Sync + Password + Mods + Full Background + Auto-Cleanup)
+// Dola VoiceChat - Room Owner & Moderators Panel (v15 - Synced with rooms_directory + rooms)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
@@ -23,13 +23,11 @@
       background-repeat: no-repeat !important;
       transition: background 0.35s ease;
     }
-
     #rnav-admin-btn {
       background: linear-gradient(90deg, #4527a0, #7b1fa2);
       border-color: #ce93d8;
       display: none;
     }
-
     #dola-room-admin-drawer {
       display: none;
       position: fixed;
@@ -46,134 +44,30 @@
       box-shadow: 0 -8px 28px rgba(0,0,0,0.9);
       direction: rtl;
     }
-    #dola-room-admin-drawer.open {
-      display: block;
-      animation: raSlideUp 0.2s ease-out;
-    }
-    @keyframes raSlideUp {
-      from { transform: translateY(18px); opacity: 0; }
-      to { transform: translateY(0); opacity: 1; }
-    }
-    .ra-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid #313158;
-      padding-bottom: 8px;
-      margin-bottom: 10px;
-    }
-    .ra-close {
-      background: #d32f2f;
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 4px 10px;
-      font-size: 11px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-    .ra-section-title {
-      font-size: 12px;
-      font-weight: bold;
-      color: #ffd700;
-      margin: 10px 0 6px 0;
-    }
-    .ra-grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 6px;
-    }
-    .ra-btn {
-      background: #252545;
-      border: 1px solid #48487a;
-      color: #fff;
-      padding: 9px 8px;
-      border-radius: 10px;
-      font-size: 12px;
-      font-weight: bold;
-      cursor: pointer;
-      text-align: center;
-    }
-    .ra-btn:active { transform: scale(0.97); }
+    #dola-room-admin-drawer.open { display: block; }
+    .ra-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #313158; padding-bottom: 8px; margin-bottom: 10px; }
+    .ra-close { background: #d32f2f; color: #fff; border: none; border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: bold; cursor: pointer; }
+    .ra-section-title { font-size: 12px; font-weight: bold; color: #ffd700; margin: 10px 0 6px 0; }
+    .ra-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .ra-btn { background: #252545; border: 1px solid #48487a; color: #fff; padding: 9px 8px; border-radius: 10px; font-size: 12px; font-weight: bold; cursor: pointer; text-align: center; }
     .ra-btn.gold { border-color: #ffd700; color: #ffd700; }
     .ra-btn.red { border-color: #ff5252; color: #ff8a80; background: #361820; }
     .ra-btn.green { border-color: #00e676; color: #69f0ae; background: #143326; }
     .ra-btn.cyan { border-color: #00e5ff; color: #84ffff; }
-
-    .ra-bg-row {
-      display: flex;
-      gap: 6px;
-      overflow-x: auto;
-      padding-bottom: 6px;
+    .ra-bg-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
+    .ra-bg-chip { flex: 0 0 auto; padding: 7px 10px; border-radius: 10px; border: 1px solid #555; color: #fff; font-size: 11px; font-weight: bold; cursor: pointer; white-space: nowrap; }
+    #dola-seat-action-modal, #dola-room-pass-modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 2147483647;
+      align-items: center; justify-content: center; padding: 16px; direction: rtl;
     }
-    .ra-bg-chip {
-      flex: 0 0 auto;
-      padding: 7px 10px;
-      border-radius: 10px;
-      border: 1px solid #555;
-      color: #fff;
-      font-size: 11px;
-      font-weight: bold;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    #dola-seat-action-modal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.75);
-      z-index: 2147483646;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      direction: rtl;
-    }
-    #dola-seat-action-modal.open { display: flex; }
-    .sa-popup-box {
-      width: 100%;
-      max-width: 320px;
-      background: #181830;
-      border: 1.5px solid #ffd700;
-      border-radius: 16px;
-      padding: 14px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.9);
-    }
-
-    #dola-room-pass-modal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(8, 8, 18, 0.94);
-      z-index: 2147483647;
-      align-items: center;
-      justify-content: center;
-      padding: 18px;
-      direction: rtl;
-    }
-    #dola-room-pass-modal.open { display: flex; }
-    .rp-box {
-      width: 100%;
-      max-width: 310px;
-      background: #181830;
-      border: 1.5px solid #ffd700;
-      border-radius: 16px;
-      padding: 18px 14px;
-      text-align: center;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.9);
+    #dola-seat-action-modal.open, #dola-room-pass-modal.open { display: flex; }
+    .sa-popup-box, .rp-box {
+      width: 100%; max-width: 320px; background: #181830; border: 1.5px solid #ffd700;
+      border-radius: 16px; padding: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.9);
     }
     .rp-input {
-      width: 100%;
-      box-sizing: border-box;
-      background: #101020;
-      border: 1px solid #4e4e80;
-      color: #fff;
-      padding: 10px;
-      border-radius: 10px;
-      font-size: 15px;
-      text-align: center;
-      margin: 10px 0;
-      letter-spacing: 2px;
+      width: 100%; box-sizing: border-box; background: #101020; border: 1px solid #4e4e80;
+      color: #fff; padding: 10px; border-radius: 10px; font-size: 15px; text-align: center; margin: 10px 0;
     }
   `;
   document.head.appendChild(style);
@@ -193,8 +87,6 @@
 
   function getActiveRoomIdSafe() {
     if (typeof activeRoomId !== "undefined" && activeRoomId) return String(activeRoomId);
-    const rs = document.getElementById("room-section");
-    if (rs && rs.style.display !== "none" && rs.dataset && rs.dataset.roomId) return String(rs.dataset.roomId);
     return "";
   }
 
@@ -208,14 +100,11 @@
     const myUidStr = String(userId).trim();
     if (rObj.ownerId && String(rObj.ownerId).trim() === myUidStr) return true;
     if (rObj.creatorId && String(rObj.creatorId).trim() === myUidStr) return true;
-    if (rObj.uid && String(rObj.uid).trim() === myUidStr) return true;
     if (typeof username !== "undefined" && username) {
       const myNameClean = String(username).trim().toLowerCase();
-      const possibleOwners = [rObj.owner, rObj.ownerName, rObj.creator, rObj.creatorName, rObj.host];
-      for (const po of possibleOwners) {
-        if (po && String(po).trim().toLowerCase() === myNameClean) {
-          return true;
-        }
+      const fields = [rObj.owner, rObj.ownerName, rObj.creator, rObj.creatorName, rObj.host];
+      for (const f of fields) {
+        if (f && String(f).trim().toLowerCase() === myNameClean) return true;
       }
     }
     return false;
@@ -235,6 +124,15 @@
     return false;
   }
 
+  async function getMergedRoomData(rId) {
+    const [rData, dirData] = await Promise.all([
+      fbGet(`rooms/${rId}`).catch(() => null),
+      fbGet(`rooms_directory/${rId}`).catch(() => null)
+    ]);
+    if (!rData && !dirData) return null;
+    return Object.assign({}, dirData || {}, rData || {});
+  }
+
   function ensureAdminNavButton() {
     const roomNav = document.getElementById("dola-room-nav");
     if (!roomNav) return;
@@ -247,8 +145,7 @@
       btn.onclick = function() { window.toggleRoomAdminDrawer(); };
       roomNav.appendChild(btn);
     }
-    const canManage = isRoomModerator(currentRoomObj);
-    btn.style.display = canManage ? "flex" : "none";
+    btn.style.display = isRoomModerator(currentRoomObj) ? "flex" : "none";
   }
 
   function applyRoomBackground(bgVal) {
@@ -269,11 +166,7 @@
   }
 
   function verifyRoomPasswordGate(rId, rObj) {
-    if (!rObj || !rObj.password) {
-      passModal.classList.remove("open");
-      return;
-    }
-    if (isRoomModerator(rObj)) {
+    if (!rObj || !rObj.password || isRoomModerator(rObj)) {
       passModal.classList.remove("open");
       return;
     }
@@ -282,10 +175,9 @@
       passModal.classList.remove("open");
       return;
     }
-
     if (!passModal.classList.contains("open")) {
       passModal.innerHTML = `
-        <div class="rp-box">
+        <div class="rp-box" style="text-align:center;">
           <div style="font-size:28px;margin-bottom:6px;">🔐</div>
           <div style="font-size:15px;font-weight:bold;color:#ffd700;">هذه الغرفة محمية بكلمة سر</div>
           <div style="font-size:12px;color:#bbb;margin-top:4px;">أدخل رمز الدخول للانضمام إلى (${rObj.name || "الغرفة"})</div>
@@ -303,10 +195,7 @@
   window.submitRoomPassword = function(rId) {
     const inp = document.getElementById("rp-entry-inp");
     const entered = inp ? inp.value.trim() : "";
-    if (!currentRoomObj || !currentRoomObj.password) {
-      passModal.classList.remove("open");
-      return;
-    }
+    if (!currentRoomObj || !currentRoomObj.password) { passModal.classList.remove("open"); return; }
     if (entered === String(currentRoomObj.password)) {
       sessionStorage.setItem("dola_rpass_" + rId, entered);
       passModal.classList.remove("open");
@@ -318,20 +207,14 @@
 
   window.abortLockedRoom = function() {
     passModal.classList.remove("open");
-    if (typeof leaveRoom === "function") {
-      try { leaveRoom(); } catch (e) {}
-    } else if (typeof activeRoomId !== "undefined") {
-      activeRoomId = null;
-    }
+    if (typeof leaveRoom === "function") { try { leaveRoom(); } catch (e) {} }
+    else if (typeof activeRoomId !== "undefined") { activeRoomId = null; }
   };
 
   window.toggleRoomAdminDrawer = async function(forceState) {
     if (!isRoomModerator(currentRoomObj)) return;
     const willOpen = (typeof forceState === "boolean") ? forceState : !drawer.classList.contains("open");
-    if (!willOpen) {
-      drawer.classList.remove("open");
-      return;
-    }
+    if (!willOpen) { drawer.classList.remove("open"); return; }
     if (typeof toggleGiftsDrawer === "function") toggleGiftsDrawer(false);
     await renderRoomAdminDrawer();
     drawer.classList.add("open");
@@ -340,7 +223,7 @@
   async function renderRoomAdminDrawer() {
     const rId = getActiveRoomIdSafe();
     if (!rId) return;
-    currentRoomObj = (await fbGet(`rooms/${rId}`)) || currentRoomObj || {};
+    currentRoomObj = (await getMergedRoomData(rId)) || currentRoomObj || {};
     const ownerMode = isRoomOwner(currentRoomObj);
     const hasPass = !!currentRoomObj.password;
     const modsObj = currentRoomObj.mods || {};
@@ -371,10 +254,8 @@
             🔓 فتح الغرفة للجميع
           </button>
         </div>
-
         <div class="ra-section-title">🛡️ مشرفو الغرفة (${modEntries.length})</div>
         ${modsListHtml}
-
         <div class="ra-section-title">🖼️ خلفية الغرفة الكاملة</div>
         <div class="ra-bg-row">${presetsHtml}</div>
         <div class="ra-grid-2" style="margin-top:6px;">
@@ -392,7 +273,6 @@
         </span>
         <button class="ra-close" onclick="toggleRoomAdminDrawer(false)">إغلاق ✖</button>
       </div>
-
       <div class="ra-section-title">🎙️ التحكم بالمايكات والدردشة</div>
       <div class="ra-grid-2">
         <button class="ra-btn" onclick="raLockAllEmptySeats(true)">🔒 قفل المايكات الفارغة</button>
@@ -400,7 +280,6 @@
         <button class="ra-btn red" onclick="raClearRoomChat()">🧹 مسح الدردشة</button>
         <button class="ra-btn gold" onclick="raSendRoomNotice()">📢 تنبيه بالغرفة</button>
       </div>
-
       ${ownerOnlyHtml}
     `;
   }
@@ -408,10 +287,7 @@
   const origClickSeat = window.clickSeat;
   window.clickSeat = async function(seatNum) {
     const rId = getActiveRoomIdSafe();
-    if (!rId) {
-      if (origClickSeat) return origClickSeat.apply(this, arguments);
-      return;
-    }
+    if (!rId) { if (origClickSeat) return origClickSeat.apply(this, arguments); return; }
 
     const canManage = isRoomModerator(currentRoomObj);
     const ownerMode = isRoomOwner(currentRoomObj);
@@ -422,7 +298,6 @@
       if (typeof showToast === "function") showToast("🔒 هذا الكرسي مقفول من قِبل إدارة الغرفة!");
       return;
     }
-
     if (canManage) {
       if (occ && occ.uid && String(occ.uid) !== String(userId)) {
         openSeatManagementPopup(seatNum, occ, ownerMode);
@@ -433,23 +308,16 @@
         return;
       }
     }
-
-    if (origClickSeat) {
-      return origClickSeat.apply(this, arguments);
-    }
+    if (origClickSeat) return origClickSeat.apply(this, arguments);
   };
 
   function openEmptySeatPopup(seatNum, isLocked) {
     seatPopup.innerHTML = `
       <div class="sa-popup-box">
-        <div style="font-size:14px;font-weight:bold;color:#ffd700;margin-bottom:10px;text-align:center;">
-          👑 الكرسي الملكي رقم (${seatNum})
-        </div>
+        <div style="font-size:14px;font-weight:bold;color:#ffd700;margin-bottom:10px;text-align:center;">👑 الكرسي الملكي رقم (${seatNum})</div>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <button class="ra-btn green" onclick="raSitOnSeatDirectly(${seatNum})">🎤 الصعود على الكرسي</button>
-          <button class="ra-btn ${isLocked ? 'cyan' : 'gold'}" onclick="raToggleSingleSeatLock(${seatNum}, ${!isLocked})">
-            ${isLocked ? '🔓 فتح قفل الكرسي' : '🔒 قفل الكرسي'}
-          </button>
+          <button class="ra-btn ${isLocked ? 'cyan' : 'gold'}" onclick="raToggleSingleSeatLock(${seatNum}, ${!isLocked})">${isLocked ? '🔓 فتح قفل الكرسي' : '🔒 قفل الكرسي'}</button>
           <button class="ra-btn" onclick="document.getElementById('dola-seat-action-modal').classList.remove('open')">إلغاء</button>
         </div>
       </div>
@@ -482,9 +350,7 @@
 
     seatPopup.innerHTML = `
       <div class="sa-popup-box">
-        <div style="font-size:14px;font-weight:bold;color:#ffd700;margin-bottom:4px;text-align:center;">
-          👤 ${occ.name || occ.uid} ${targetIsMod ? '🛡️' : ''}
-        </div>
+        <div style="font-size:14px;font-weight:bold;color:#ffd700;margin-bottom:4px;text-align:center;">👤 ${occ.name || occ.uid} ${targetIsMod ? '🛡️' : ''}</div>
         <div style="font-size:11px;color:#aaa;margin-bottom:10px;text-align:center;">الكرسي رقم ${seatNum} • ID: ${occ.uid}</div>
         <div style="display:flex;flex-direction:column;gap:7px;">
           ${modAssignBtn}
@@ -501,13 +367,10 @@
     const rId = getActiveRoomIdSafe();
     if (!rId || !isRoomOwner(currentRoomObj)) return;
     await fbSet(`rooms/${rId}/mods/${targetUid}`, targetName || true);
+    await fbSet(`rooms_directory/${rId}/mods/${targetUid}`, targetName || true).catch(() => {});
     if (!currentRoomObj.mods) currentRoomObj.mods = {};
     currentRoomObj.mods[targetUid] = targetName || true;
-    await fbPost(`rooms/${rId}/chat`, {
-      type: "gift",
-      text: `🛡️ قام صاحب الغرفة بتعيين (${targetName}) مشرفاً في الغرفة!`,
-      time: Date.now()
-    });
+    await fbPost(`rooms/${rId}/chat`, { type: "gift", text: `🛡️ قام صاحب الغرفة بتعيين (${targetName}) مشرفاً في الغرفة!`, time: Date.now() });
     if (typeof loadChat === "function") loadChat();
     if (typeof showToast === "function") showToast(`🛡️ تم تعيين ${targetName} مشرفاً`);
   };
@@ -517,6 +380,7 @@
     const rId = getActiveRoomIdSafe();
     if (!rId || !isRoomOwner(currentRoomObj)) return;
     await fbSet(`rooms/${rId}/mods/${targetUid}`, null);
+    await fbSet(`rooms_directory/${rId}/mods/${targetUid}`, null).catch(() => {});
     if (currentRoomObj.mods) delete currentRoomObj.mods[targetUid];
     if (drawer.classList.contains("open")) await renderRoomAdminDrawer();
     if (typeof showToast === "function") showToast("✅ تم سحب الإشراف");
@@ -526,10 +390,10 @@
     const rId = getActiveRoomIdSafe();
     if (!rId || !isRoomOwner(currentRoomObj)) return;
     const pass = prompt("🔐 أدخل كلمة سر الغرفة (أرقام أو حروف):", currentRoomObj.password || "");
-    if (pass === null) return;
+    if (pass === null || !pass.trim()) return;
     const clean = pass.trim();
-    if (!clean) return;
     await fbSet(`rooms/${rId}/password`, clean);
+    await fbSet(`rooms_directory/${rId}/password`, clean).catch(() => {});
     currentRoomObj.password = clean;
     sessionStorage.setItem("dola_rpass_" + rId, clean);
     await renderRoomAdminDrawer();
@@ -540,6 +404,7 @@
     const rId = getActiveRoomIdSafe();
     if (!rId || !isRoomOwner(currentRoomObj)) return;
     await fbSet(`rooms/${rId}/password`, null);
+    await fbSet(`rooms_directory/${rId}/password`, null).catch(() => {});
     delete currentRoomObj.password;
     await renderRoomAdminDrawer();
     if (typeof showToast === "function") showToast("🔓 تم فتح الغرفة للجميع بدون كلمة سر");
@@ -559,15 +424,9 @@
     seatPopup.classList.remove("open");
     const rId = getActiveRoomIdSafe();
     if (!rId || !isRoomModerator(currentRoomObj)) return;
-    if (seatNum) {
-      await fbSet(`rooms/${rId}/seats/seat_${seatNum}`, null);
-    }
+    if (seatNum) await fbSet(`rooms/${rId}/seats/seat_${seatNum}`, null);
     await fbSet(`rooms/${rId}/kicked/${targetUid}`, Date.now());
-    await fbPost(`rooms/${rId}/chat`, {
-      type: "gift",
-      text: `🚫 تم طرد (${targetName}) من الغرفة بواسطة الإدارة.`,
-      time: Date.now()
-    });
+    await fbPost(`rooms/${rId}/chat`, { type: "gift", text: `🚫 تم طرد (${targetName}) من الغرفة بواسطة الإدارة.`, time: Date.now() });
     if (typeof loadChat === "function") loadChat();
     if (typeof showToast === "function") showToast(`🚫 تم طرد ${targetName}`);
   };
@@ -590,9 +449,7 @@
     const nextLocks = {};
     for (let i = 1; i <= 8; i++) {
       const occ = (typeof seatsData === "object" && seatsData) ? seatsData["seat_" + i] : null;
-      if (lockState && (!occ || !occ.uid)) {
-        nextLocks["seat_" + i] = true;
-      }
+      if (lockState && (!occ || !occ.uid)) nextLocks["seat_" + i] = true;
     }
     await fbSet(`rooms/${rId}/lockedSeats`, lockState ? nextLocks : null);
     if (currentRoomObj) currentRoomObj.lockedSeats = lockState ? nextLocks : {};
@@ -604,11 +461,7 @@
     const rId = getActiveRoomIdSafe();
     if (!rId || !isRoomModerator(currentRoomObj)) return;
     await fbSet(`rooms/${rId}/chat`, null);
-    await fbPost(`rooms/${rId}/chat`, {
-      type: "gift",
-      text: "🧹 تم مسح رسائل الغرفة بواسطة الإدارة.",
-      time: Date.now()
-    });
+    await fbPost(`rooms/${rId}/chat`, { type: "gift", text: "🧹 تم مسح رسائل الغرفة بواسطة الإدارة.", time: Date.now() });
     if (typeof loadChat === "function") loadChat();
   };
 
@@ -617,11 +470,7 @@
     if (!rId || !isRoomModerator(currentRoomObj)) return;
     const msg = prompt("📢 اكتب رسالة التنبيه داخل الغرفة:");
     if (!msg || !msg.trim()) return;
-    await fbPost(`rooms/${rId}/chat`, {
-      type: "gift",
-      text: `📢 [إدارة الغرفة]: ${msg.trim()}`,
-      time: Date.now()
-    });
+    await fbPost(`rooms/${rId}/chat`, { type: "gift", text: `📢 [إدارة الغرفة]: ${msg.trim()}`, time: Date.now() });
     if (typeof loadChat === "function") loadChat();
   };
 
@@ -657,8 +506,7 @@
         const canvas = document.createElement("canvas");
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL("image/jpeg", 0.65);
         await fbSet(`rooms/${rId}/background`, dataUrl);
         applyRoomBackground(dataUrl);
@@ -677,11 +525,8 @@
       const c = circles[i - 1];
       if (!c) continue;
       const occ = (typeof seatsData === "object" && seatsData) ? seatsData["seat_" + i] : null;
-      if (locks["seat_" + i] && (!occ || !occ.uid)) {
-        c.classList.add("seat-locked");
-      } else {
-        c.classList.remove("seat-locked");
-      }
+      if (locks["seat_" + i] && (!occ || !occ.uid)) c.classList.add("seat-locked");
+      else c.classList.remove("seat-locked");
     }
   }
 
@@ -693,7 +538,7 @@
 
       const rId = getActiveRoomIdSafe();
       if (rId) {
-        const rObj = await fbGet(`rooms/${rId}`);
+        const rObj = await getMergedRoomData(rId);
         if (!rObj) {
           if (typeof activeRoomId !== "undefined") activeRoomId = null;
           return;
@@ -703,6 +548,7 @@
         if (!isAppSuperOwner() && isRoomOwner(rObj) && String(rObj.ownerId || "") !== String(userId)) {
           rObj.ownerId = String(userId);
           await fbSet(`rooms/${rId}/ownerId`, String(userId)).catch(() => {});
+          await fbSet(`rooms_directory/${rId}/ownerId`, String(userId)).catch(() => {});
         }
 
         if (rObj.kicked && rObj.kicked[userId] && !isRoomOwner(rObj)) {
@@ -732,38 +578,42 @@
         passModal.classList.remove("open");
         applyRoomBackground("");
 
-        const allRooms = await fbGet("rooms");
-        if (allRooms && typeof allRooms === "object") {
-          const now = Date.now();
-          for (const [roomKey, r] of Object.entries(allRooms)) {
-            if (!r || typeof r !== "object") continue;
-
-            if (r.password && r.name) {
-              document.querySelectorAll("#rooms-list .room-card, .rooms-list-container .room-card, #rooms-list div").forEach(el => {
-                if (el.children.length === 0 && el.innerText && el.innerText.trim() === r.name.trim()) {
-                  el.innerText = "🔒 " + r.name.trim();
-                }
-              });
-            }
-
-            const isOfficial = (r.owner || "").trim() === "الإدارة" || roomKey === "official_room" || roomKey === "room_admin";
-            if (isOfficial) continue;
-
-            let hasActiveUser = false;
-            if (r.seats && typeof r.seats === "object") {
-              for (let i = 1; i <= 8; i++) {
-                if (r.seats["seat_" + i] && r.seats["seat_" + i].uid) { hasActiveUser = true; break; }
+        const [allRooms, dirRooms] = await Promise.all([
+          fbGet("rooms").catch(() => null),
+          fbGet("rooms_directory").catch(() => null)
+        ]);
+        const keys = new Set([
+          ...Object.keys(allRooms && typeof allRooms === "object" ? allRooms : {}),
+          ...Object.keys(dirRooms && typeof dirRooms === "object" ? dirRooms : {})
+        ]);
+        const now = Date.now();
+        for (const roomKey of keys) {
+          const r = Object.assign({}, (dirRooms && dirRooms[roomKey]) || {}, (allRooms && allRooms[roomKey]) || {});
+          if (r.password && r.name) {
+            document.querySelectorAll("#rooms-list div").forEach(el => {
+              if (el.children.length === 0 && el.innerText && el.innerText.trim() === r.name.trim()) {
+                el.innerText = "🔒 " + r.name.trim();
               }
+            });
+          }
+          const isOfficial = (r.owner || "").trim() === "الإدارة" || roomKey === "DolaRoom1" || roomKey === "official_room";
+          if (isOfficial) continue;
+
+          let hasActiveUser = false;
+          if (r.seats && typeof r.seats === "object") {
+            for (let i = 1; i <= 8; i++) {
+              if (r.seats["seat_" + i] && r.seats["seat_" + i].uid) { hasActiveUser = true; break; }
             }
-            if (!hasActiveUser && r.presence && typeof r.presence === "object") {
-              for (const ts of Object.values(r.presence)) {
-                if (now - Number(ts || 0) < 30000) { hasActiveUser = true; break; }
-              }
+          }
+          if (!hasActiveUser && r.presence && typeof r.presence === "object") {
+            for (const ts of Object.values(r.presence)) {
+              if (now - Number(ts || 0) < 30000) { hasActiveUser = true; break; }
             }
-            const createdAt = Number(r.createdAt || r.time || 0);
-            if (!hasActiveUser && (!createdAt || now - createdAt > 35000)) {
-              await fbSet(`rooms/${roomKey}`, null).catch(() => {});
-            }
+          }
+          const createdAt = Number(r.createdAt || r.time || 0);
+          if (!hasActiveUser && (!createdAt || now - createdAt > 35000)) {
+            await fbSet(`rooms/${roomKey}`, null).catch(() => {});
+            await fbSet(`rooms_directory/${roomKey}`, null).catch(() => {});
           }
         }
       }
