@@ -1,4 +1,4 @@
-// Dola VoiceChat - Super Admin Dashboard (super_admin.js - Remote ID Migration & Balance Preservation)
+// Dola VoiceChat - Super Admin Dashboard (super_admin.js - Auto Username-to-ID Recovery & Sync)
 (function() {
   const OWNER_NAME = "hamooda";
   const ADMIN_PIN = "9704";
@@ -206,22 +206,37 @@
     return false;
   }
 
-  function applyLocalStorageIdSwap(oldId, newId) {
+  function applyLocalStorageIdSwap(oldId, newId, userDataObj) {
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (!k) continue;
         const v = localStorage.getItem(k);
-        if (v === oldId) {
-          localStorage.setItem(k, newId);
-        } else if (v && v.includes(oldId)) {
+        if (v === String(oldId)) {
+          localStorage.setItem(k, String(newId));
+        } else if (v && v.includes(String(oldId))) {
           try {
-            localStorage.setItem(k, v.split(oldId).join(newId));
-          } catch (e) {}
+            const parsed = JSON.parse(v);
+            if (parsed && typeof parsed === "object") {
+              if ("uid" in parsed) parsed.uid = String(newId);
+              if ("id" in parsed) parsed.id = String(newId);
+              if ("userId" in parsed) parsed.userId = String(newId);
+              if (userDataObj) {
+                if ("coins" in parsed && typeof userDataObj.coins === "number") parsed.coins = userDataObj.coins;
+                if ("xp" in parsed && typeof userDataObj.xp === "number") parsed.xp = userDataObj.xp;
+                if ("vip" in parsed && typeof userDataObj.vip === "number") parsed.vip = userDataObj.vip;
+              }
+              localStorage.setItem(k, JSON.stringify(parsed));
+            } else {
+              localStorage.setItem(k, v.split(String(oldId)).join(String(newId)));
+            }
+          } catch (e) {
+            localStorage.setItem(k, v.split(String(oldId)).join(String(newId)));
+          }
         }
       }
-      localStorage.setItem("dola_uid", newId);
-      localStorage.setItem("userId", newId);
+      localStorage.setItem("dola_uid", String(newId));
+      localStorage.setItem("userId", String(newId));
     } catch (e) {}
   }
 
@@ -292,7 +307,6 @@
 
     const entries = Object.entries(saUsersCache).filter(([uid, u]) => {
       if (!u || typeof u !== "object") return false;
-      // Hide temporary redirect tombstones from the admin user list
       if (u.redirectedTo) return false;
       if (!q) return true;
       const uname = (u.username || u.name || "").toLowerCase();
@@ -377,7 +391,7 @@
 
     await fbSet(`users/${uid}/coins`, nextCoins);
     saUsersCache[uid].coins = nextCoins;
-    if (typeof userId !== "undefined" && userId === uid && typeof updateBalanceUI === "function") {
+    if (typeof userId !== "undefined" && String(userId) === String(uid) && typeof updateBalanceUI === "function") {
       updateBalanceUI(nextCoins, u.xp || 0);
     }
     const q = document.getElementById("sa-user-search-inp")?.value || "";
@@ -393,7 +407,6 @@
     const newUid = rawNewId.trim().replace(/[^a-zA-Z0-9_-]/g, "");
     if (!newUid || newUid === oldUid) return;
 
-    // Fetch fresh user data from Firebase so we never miss latest coins/xp
     const freshUser = (await fbGet(`users/${oldUid}`)) || u;
     const existingTarget = await fbGet(`users/${newUid}`);
     if (existingTarget && !existingTarget.redirectedTo) {
@@ -404,10 +417,7 @@
     delete clonedUser.redirectedTo;
     delete clonedUser.redirectAt;
 
-    // 1. Save complete user record under newUid
     await fbSet(`users/${newUid}`, clonedUser);
-
-    // 2. Leave a redirect pointer at oldUid so the user's device auto-migrates without resetting coins to 100
     await fbSet(`users/${oldUid}`, {
       redirectedTo: newUid,
       redirectAt: Date.now()
@@ -416,8 +426,8 @@
     delete saUsersCache[oldUid];
     saUsersCache[newUid] = clonedUser;
 
-    if (typeof userId !== "undefined" && userId === oldUid) {
-      applyLocalStorageIdSwap(oldUid, newUid);
+    if (typeof userId !== "undefined" && String(userId) === String(oldUid)) {
+      applyLocalStorageIdSwap(oldUid, newUid, clonedUser);
       await fbSet(`users/${oldUid}`, null);
       alert(`✅ تم تغيير رقم ID حسابك إلى (${newUid}) مع كامل رصيدك (${Number(clonedUser.coins || 0).toLocaleString()} 🪙). سيتم تحديث الصفحة الآن.`);
       location.reload();
@@ -565,21 +575,53 @@
     if (typeof showToast === "function") showToast("✅ تمت إضافة 10,000 لصندوق الجوائز");
   };
 
-  // Monitor remote ID migration, bans, and owner button visibility
+  // Monitor remote ID migration, username-to-ID recovery, and bans
   setInterval(async () => {
     try {
       injectProfileOwnerButton();
       if (typeof userId !== "undefined" && userId && !migrationInProgress) {
-        const uNode = await fbGet(`users/${userId}`);
+        const curUidStr = String(userId);
+        const uNode = await fbGet(`users/${curUidStr}`);
+
+        // Case 1: Explicit redirect pointer exists on old ID
         if (uNode && uNode.redirectedTo) {
           migrationInProgress = true;
-          const targetNewId = uNode.redirectedTo;
-          applyLocalStorageIdSwap(userId, targetNewId);
-          await fbSet(`users/${userId}`, null);
-          alert(`🆔 تم تحديث رقم حسابك (ID) من الإدارة إلى (${targetNewId}) مع الاحتفاظ بكامل رصيدك! سيتم تحديث التطبيق الآن.`);
+          const targetNewId = String(uNode.redirectedTo);
+          const targetObj = await fbGet(`users/${targetNewId}`);
+          applyLocalStorageIdSwap(curUidStr, targetNewId, targetObj);
+          await fbSet(`users/${curUidStr}`, null);
+          alert(`🆔 تم تحديث رقم حسابك (ID) من الإدارة إلى (${targetNewId}) مع كامل رصيدك! سيتم تحديث التطبيق الآن.`);
           location.reload();
           return;
         }
+
+        // Case 2: User logged in with a fresh/orphan ID (like 825661) while their real account exists under another ID with the same username!
+        const curName = (typeof username !== "undefined" && username) ? String(username).trim() : "";
+        if (curName && (!uNode || (!uNode.username && !uNode.name) || (Number(uNode.coins || 0) <= 100 && Number(uNode.xp || 0) === 0))) {
+          const allUsers = await fbGet("users");
+          if (allUsers && typeof allUsers === "object") {
+            for (const [candidateId, candidateData] of Object.entries(allUsers)) {
+              if (candidateId === curUidStr || !candidateData || typeof candidateData !== "object" || candidateData.redirectedTo) continue;
+              const candName = String(candidateData.username || candidateData.name || "").trim();
+              if (candName && candName === curName) {
+                const candScore = Number(candidateData.coins || 0) + Number(candidateData.xp || 0) + (Number(candidateData.vip || 0) * 1000);
+                const curScore = uNode ? (Number(uNode.coins || 0) + Number(uNode.xp || 0)) : 0;
+                if (candScore > curScore || !uNode) {
+                  migrationInProgress = true;
+                  applyLocalStorageIdSwap(curUidStr, candidateId, candidateData);
+                  if (uNode && curScore <= 100) {
+                    await fbSet(`users/${curUidStr}`, null);
+                  }
+                  alert(`✅ مرحباً (${curName})! تم ربط جهازك برقم حسابك المميز (${candidateId}) واستعادة رصيدك (${Number(candidateData.coins || 0).toLocaleString()} 🪙).`);
+                  location.reload();
+                  return;
+                }
+              }
+            }
+          }
+        }
+
+        // Case 3: Enforce account ban
         if (!isCurrentUserOwner() && uNode && uNode.banned) {
           alert("🚫 تم حظر حسابك من قِبل إدارة التطبيق!");
           if (typeof window.executeDolaUniversalLogout === "function") {
