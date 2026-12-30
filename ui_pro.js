@@ -1,7 +1,24 @@
-// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v10 - Reliable Logout Fix)
+// Dola VoiceChat - Full-Screen Tab Views, VIP ID Frames, Compressed Gallery Avatar & Royal Winged Chairs (v11)
 (function() {
   let currentLobbyTab = "rooms";
+  let myProfilePhoto = "";
+  let myCurrentVip = 0;
+  let userPhotosCache = {};
+  let lastPhotoFetchTime = 0;
 
+  // Clean SVG default silhouette avatar (WhatsApp/Facebook style)
+  const DEFAULT_AVATAR_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">' +
+      '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0%" stop-color="#2c3e50"/><stop offset="100%" stop-color="#1a1a2e"/>' +
+      '</linearGradient></defs>' +
+      '<circle cx="60" cy="60" r="60" fill="url(#g)"/>' +
+      '<circle cx="60" cy="45" r="21" fill="#8fa3b8"/>' +
+      '<path d="M22 106 C22 79, 98 79, 98 106 Z" fill="#8fa3b8"/>' +
+    '</svg>'
+  );
+
+  // 1. Enforce exact mobile 1:1 viewport scale
   let vpMeta = document.querySelector('meta[name="viewport"]');
   if (!vpMeta) {
     vpMeta = document.createElement("meta");
@@ -27,6 +44,7 @@
       padding-bottom: 86px !important;
     }
 
+    /* Slim Lobby Top Bar */
     #dola-slim-top {
       display: flex;
       justify-content: space-between;
@@ -54,6 +72,7 @@
       cursor: pointer;
     }
 
+    /* Tab Visibility */
     body.dola-pro-ui.tab-games #lobby-section,
     body.dola-pro-ui.tab-profile #lobby-section,
     body.dola-pro-ui.tab-games #rooms-section,
@@ -67,6 +86,7 @@
       display: none !important;
     }
 
+    /* Full-Screen Tab Pages in Lobby */
     body.dola-pro-ui:not(.in-room) #games-modal,
     body.dola-pro-ui:not(.in-room) #profile-modal {
       position: static !important;
@@ -87,6 +107,7 @@
       display: none !important;
     }
 
+    /* Games Modal inside Room */
     body.dola-pro-ui.in-room #games-modal {
       position: fixed !important;
       top: auto !important;
@@ -111,6 +132,253 @@
       display: none !important;
     }
 
+    /* Hide legacy emoji avatar grid in Profile */
+    #avatar-grid,
+    .avatar-grid,
+    .avatar-options,
+    #profile-avatars {
+      display: none !important;
+    }
+
+    /* Custom Pro Profile Header Card */
+    #dola-pro-profile-card {
+      background: linear-gradient(180deg, #1d1d38 0%, #121226 100%);
+      border: 1px solid #353560;
+      border-radius: 16px;
+      padding: 14px 10px 12px 10px;
+      margin-bottom: 12px;
+      text-align: center;
+      position: relative;
+    }
+    .pro-avatar-ring {
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      margin: 0 auto 8px auto;
+      position: relative;
+      padding: 3px;
+      background: linear-gradient(135deg, #ffd700, #ff0055);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.65);
+    }
+    .pro-avatar-img {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #1a1a2e;
+      display: block;
+    }
+    .pro-upload-avatar-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: linear-gradient(90deg, #00897b, #00acc1);
+      border: 1px solid #80deea;
+      color: #fff;
+      font-size: 12px;
+      font-weight: bold;
+      padding: 6px 14px;
+      border-radius: 20px;
+      cursor: pointer;
+      margin-bottom: 8px;
+      box-shadow: 0 3px 10px rgba(0, 172, 193, 0.35);
+    }
+    .pro-upload-avatar-btn:active {
+      transform: scale(0.96);
+    }
+    .pro-uname-row {
+      font-size: 16px;
+      font-weight: bold;
+      color: #fff;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .pro-lvl-pill {
+      background: linear-gradient(90deg, #ff6d00, #ff1744);
+      color: #fff;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-weight: bold;
+    }
+
+    /* Framed ID Badge Container */
+    .pro-id-frame-wrap {
+      position: relative;
+      width: 240px;
+      height: 82px;
+      margin: 2px auto 6px auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pro-id-frame-wrap.no-vip {
+      width: auto;
+      height: auto;
+      min-width: 140px;
+      padding: 5px 16px;
+      margin: 6px auto 8px auto;
+      background: rgba(16, 18, 34, 0.9);
+      border: 1.5px solid #4a5568;
+      border-radius: 14px;
+      box-shadow: inset 0 0 8px rgba(255,255,255,0.06);
+    }
+    .pro-id-frame-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .pro-id-text {
+      position: relative;
+      z-index: 2;
+      font-size: 13px;
+      font-weight: bold;
+      color: #fff;
+      letter-spacing: 0.8px;
+      text-shadow: 0 1px 4px #000, 0 0 8px rgba(0,0,0,0.9);
+      direction: ltr;
+    }
+    .pro-id-frame-wrap.vip-4 .pro-id-text {
+      margin-top: 16px;
+      color: #ffe082;
+      font-size: 13px;
+    }
+    .pro-id-frame-wrap.vip-1 .pro-id-text,
+    .pro-id-frame-wrap.vip-2 .pro-id-text,
+    .pro-id-frame-wrap.vip-3 .pro-id-text {
+      margin-top: 4px;
+    }
+
+    .pro-xp-bar-wrap {
+      background: #101020;
+      border: 1px solid #2e2e52;
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 11px;
+      color: #4dd0e1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* ============================================================
+       ROYAL WINGED CHAIRS FOR ROOM SEATS (Zero Wing Overlap)
+       ============================================================ */
+    #mics-grid {
+      display: grid !important;
+      grid-template-columns: repeat(4, 1fr) !important;
+      column-gap: 4px !important;
+      row-gap: 10px !important;
+      padding: 4px 2px !important;
+      align-items: start !important;
+    }
+    #mics-grid .mic-seat {
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: center !important;
+      justify-content: flex-start !important;
+      min-width: 0 !important;
+      padding: 0 !important;
+      position: relative !important;
+    }
+    #mics-grid .mic-circle {
+      width: 100% !important;
+      max-width: 82px !important;
+      height: 66px !important;
+      border-radius: 0 !important;
+      background-color: transparent !important;
+      background-image: url("royal_chair.png") !important;
+      background-size: contain !important;
+      background-position: center center !important;
+      background-repeat: no-repeat !important;
+      border: none !important;
+      box-shadow: none !important;
+      animation: none !important;
+      position: relative !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      overflow: visible !important;
+      color: transparent !important;
+      font-size: 0 !important;
+    }
+
+    /* Locked empty seat lock badge over the chair */
+    #mics-grid .mic-circle.seat-locked::before {
+      content: "🔒";
+      position: absolute;
+      top: 52%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 15px;
+      background: rgba(20, 12, 18, 0.85);
+      border: 1px solid #ffd700;
+      border-radius: 50%;
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 3;
+    }
+
+    /* Seated Speaker Avatar centered cleanly on the Golden Throne */
+    .chair-occupant-wrap {
+      position: absolute;
+      top: 46%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: #141428;
+      border: 2px solid #ffd700;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+    }
+    .chair-occupant-wrap.vip-ring-1 { border-color: #cd7f32; box-shadow: 0 0 8px #cd7f32; }
+    .chair-occupant-wrap.vip-ring-2 { border-color: #ffffff; box-shadow: 0 0 10px #ffffff; }
+    .chair-occupant-wrap.vip-ring-3 { border-color: #ffd700; box-shadow: 0 0 12px #ffd700; }
+    .chair-occupant-wrap.vip-ring-4 { border-color: #ff0055; box-shadow: 0 0 12px #ff0055, 0 0 6px #ffd700; }
+
+    .chair-occupant-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 50%;
+      display: block;
+    }
+    .chair-occupant-emoji {
+      font-size: 20px;
+      line-height: 1;
+      color: #fff;
+    }
+
+    #mics-grid .mic-name,
+    #mics-grid .seat-name {
+      font-size: 11px !important;
+      font-weight: bold !important;
+      max-width: 78px !important;
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      margin-top: 1px !important;
+      text-align: center !important;
+    }
+
+    /* Android-style Lobby Bottom Navigation */
     #dola-lobby-nav {
       display: none;
       position: fixed !important;
@@ -148,6 +416,7 @@
       margin-bottom: 3px;
     }
 
+    /* Room Bottom Action Bar */
     #dola-room-nav {
       display: none;
       position: fixed !important;
@@ -195,6 +464,7 @@
       border-color: #82b1ff;
     }
 
+    /* Collapsible Gifts Drawer inside Room */
     body.dola-pro-ui .gifts-panel {
       display: none;
       position: fixed !important;
@@ -246,8 +516,8 @@
     }
 
     body.dola-pro-ui #chat-box {
-      height: 225px !important;
-      max-height: 39vh !important;
+      height: 215px !important;
+      max-height: 37vh !important;
     }
 
     body.dola-pro-ui #dola-combo-btn {
@@ -293,31 +563,7 @@
   `;
   document.head.appendChild(style);
 
-  // Universal Logout Function that works regardless of index.html function naming
-  window.executeDolaUniversalLogout = function() {
-    try {
-      // 1. Try clicking the original hidden "خروج" button inside #user-header or .top-bar
-      const headerBtns = document.querySelectorAll("#user-header button, .top-bar button, button");
-      for (const b of headerBtns) {
-        if (b.id === "pro-logout-btn") continue;
-        const txt = (b.innerText || "").trim();
-        if (txt === "خروج" || txt === "تسجيل الخروج") {
-          b.click();
-          break;
-        }
-      }
-      // 2. Also call known logout function names if present
-      if (typeof window.logout === "function") window.logout();
-      if (typeof window.logoutUser === "function") window.logoutUser();
-      if (typeof window.doLogout === "function") window.doLogout();
-    } catch (e) {}
-
-    // 3. Force clear all stored session keys & reload cleanly
-    try { localStorage.clear(); } catch (e) {}
-    try { sessionStorage.clear(); } catch (e) {}
-    setTimeout(() => { location.reload(); }, 120);
-  };
-
+  // Create slim top bar
   const slimTop = document.createElement("div");
   slimTop.id = "dola-slim-top";
   slimTop.style.display = "none";
@@ -333,6 +579,7 @@
   comboCoinsHud.innerHTML = `🪙 <span id="combo-coins-val">0</span>`;
   document.body.appendChild(comboCoinsHud);
 
+  // Create Lobby Bottom Nav
   const lobbyNav = document.createElement("div");
   lobbyNav.id = "dola-lobby-nav";
   lobbyNav.innerHTML = `
@@ -351,6 +598,7 @@
   `;
   document.body.appendChild(lobbyNav);
 
+  // Create Room Bottom Nav
   const roomNav = document.createElement("div");
   roomNav.id = "dola-room-nav";
   roomNav.innerHTML = `
@@ -361,19 +609,277 @@
   `;
   document.body.appendChild(roomNav);
 
-  // Add working Logout button inside Profile section
-  const profModal = document.getElementById("profile-modal");
-  if (profModal && !document.getElementById("pro-logout-btn")) {
-    const logoutBtn = document.createElement("button");
-    logoutBtn.id = "pro-logout-btn";
-    logoutBtn.innerText = "🚪 تسجيل الخروج من الحساب";
-    logoutBtn.style.cssText = "width:100%;margin-top:14px;padding:11px;background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;border-radius:12px;font-size:13px;font-weight:bold;cursor:pointer;";
-    logoutBtn.onclick = function() {
-      window.executeDolaUniversalLogout();
-    };
-    profModal.appendChild(logoutBtn);
+  // ============================================================
+  // PRO PROFILE CARD: Framed ID + Compressed Gallery Photo
+  // ============================================================
+  function buildProProfileCard() {
+    const profModal = document.getElementById("profile-modal");
+    if (!profModal) return;
+
+    // Hide legacy raw text blocks in profile-modal except modal-header, vip-store, super-admin, and logout
+    Array.from(profModal.children).forEach(child => {
+      const id = child.id || "";
+      if (
+        child.classList.contains("modal-header") ||
+        id === "dola-pro-profile-card" ||
+        id === "vip-store-section" ||
+        id === "sa-profile-entry-btn" ||
+        id === "dola-profile-logout-btn" ||
+        id === "pro-logout-btn"
+      ) {
+        return;
+      }
+      child.style.display = "none";
+    });
+
+    let card = document.getElementById("dola-pro-profile-card");
+    if (!card) {
+      card = document.createElement("div");
+      card.id = "dola-pro-profile-card";
+      const header = profModal.querySelector(".modal-header");
+      if (header && header.nextSibling) {
+        profModal.insertBefore(card, header.nextSibling);
+      } else {
+        profModal.insertBefore(card, profModal.firstChild);
+      }
+    }
+
+    const uName = (typeof username !== "undefined" && username) ? username : "مستخدم";
+    const uId = (typeof userId !== "undefined" && userId) ? userId : "---";
+    const xpVal = (typeof currentXP !== "undefined") ? Number(currentXP || 0) : 0;
+    const lvlInfo = (typeof getLevelInfo === "function") ? getLevelInfo(xpVal) : { lvl: 1, nextXp: 1000 };
+    const photoSrc = myProfilePhoto || DEFAULT_AVATAR_SVG;
+
+    let frameHtml = "";
+    if (myCurrentVip >= 1 && myCurrentVip <= 4) {
+      frameHtml = `
+        <div class="pro-id-frame-wrap vip-${myCurrentVip}">
+          <img class="pro-id-frame-img" src="id_vip${myCurrentVip}.png" alt="VIP ${myCurrentVip}">
+          <span class="pro-id-text">ID: ${uId}</span>
+        </div>
+      `;
+    } else {
+      frameHtml = `
+        <div class="pro-id-frame-wrap no-vip">
+          <span class="pro-id-text">ID: ${uId}</span>
+        </div>
+      `;
+    }
+
+    card.innerHTML = `
+      <div class="pro-avatar-ring">
+        <img id="dola-pro-avatar-img" class="pro-avatar-img" src="${photoSrc}" alt="Avatar">
+      </div>
+      <input type="file" id="dola-avatar-file-inp" accept="image/*" style="display:none;" onchange="handleProfilePhotoUpload(this)">
+      <div class="pro-upload-avatar-btn" onclick="document.getElementById('dola-avatar-file-inp').click()">
+        📷 تغيير صورة البروفايل
+      </div>
+      <div class="pro-uname-row">
+        <span>${uName}</span>
+        <span class="pro-lvl-pill">مستوى ${lvlInfo.lvl || 1}</span>
+      </div>
+      ${frameHtml}
+      <div class="pro-xp-bar-wrap">
+        <span>⭐ نقاط الخبرة: <b>${xpVal.toLocaleString()}</b></span>
+        <span>المستوى القادم: <b>${Number(lvlInfo.nextXp || 1000).toLocaleString()}</b></span>
+      </div>
+    `;
   }
 
+  // Compress gallery photo to 150x150 JPEG (~9 KB) and save to Firebase
+  window.handleProfilePhotoUpload = function(inputEl) {
+    const file = inputEl.files && inputEl.files[0];
+    if (!file) return;
+    if (typeof userId === "undefined" || !userId) return;
+
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      const img = new Image();
+      img.onload = async function() {
+        const size = 150;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+
+        // Center-crop square
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+        const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.68);
+        myProfilePhoto = compressedDataUrl;
+        userPhotosCache[userId] = compressedDataUrl;
+
+        const imgEl = document.getElementById("dola-pro-avatar-img");
+        if (imgEl) imgEl.src = compressedDataUrl;
+
+        if (typeof fbSet === "function") {
+          await fbSet("users/" + userId + "/photoUrl", compressedDataUrl);
+          if (typeof activeRoomId !== "undefined" && activeRoomId && typeof mySeat !== "undefined" && mySeat) {
+            if (typeof seatsData !== "undefined" && seatsData["seat_" + mySeat]) {
+              seatsData["seat_" + mySeat].photoUrl = compressedDataUrl;
+            }
+            await fbSet("rooms/" + activeRoomId + "/seats/seat_" + mySeat + "/photoUrl", compressedDataUrl);
+          }
+        }
+        if (typeof renderSeatsAndTargets === "function") renderSeatsAndTargets();
+        if (typeof showToast === "function") showToast("✅ تم تحديث صورة البروفايل بنجاح!");
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+    inputEl.value = "";
+  };
+
+  async function syncMyProfileData() {
+    try {
+      if (typeof userId === "undefined" || !userId || typeof fbGet !== "function") return;
+      const u = (await fbGet("users/" + userId)) || {};
+      if (u.photoUrl) {
+        myProfilePhoto = u.photoUrl;
+        userPhotosCache[userId] = u.photoUrl;
+      }
+      const activeVip = (u.vip && (!u.vipExpire || Date.now() <= u.vipExpire)) ? Number(u.vip) : 0;
+      myCurrentVip = activeVip;
+      buildProProfileCard();
+    } catch (e) {}
+  }
+
+  // ============================================================
+  // ROYAL WINGED CHAIRS: Render Speaker Photo/Avatar on Throne
+  // ============================================================
+  function decorateChairsWithOccupants() {
+    const circles = document.querySelectorAll("#mics-grid .mic-circle");
+    if (!circles || !circles.length) return;
+
+    for (let i = 1; i <= 8; i++) {
+      const circle = circles[i - 1];
+      if (!circle) continue;
+
+      const occ = (typeof seatsData === "object" && seatsData) ? seatsData["seat_" + i] : null;
+      const existingOccWrap = circle.querySelector(".chair-occupant-wrap");
+
+      if (occ && occ.uid) {
+        const vipLvl = (occ.vip && occ.vip >= 1 && occ.vip <= 4) ? occ.vip : 0;
+        const photo = occ.photoUrl || userPhotosCache[occ.uid] || "";
+        const ringCls = vipLvl > 0 ? `vip-ring-${vipLvl}` : "";
+
+        if (existingOccWrap) {
+          existingOccWrap.className = `chair-occupant-wrap ${ringCls}`;
+          const imgNode = existingOccWrap.querySelector("img");
+          if (photo) {
+            if (!imgNode || imgNode.src !== photo) {
+              existingOccWrap.innerHTML = `<img class="chair-occupant-img" src="${photo}" alt="">`;
+            }
+          } else if (imgNode) {
+            existingOccWrap.innerHTML = `<span class="chair-occupant-emoji">${occ.avatar || "👤"}</span>`;
+          }
+        } else {
+          const wrap = document.createElement("div");
+          wrap.className = `chair-occupant-wrap ${ringCls}`;
+          if (photo) {
+            wrap.innerHTML = `<img class="chair-occupant-img" src="${photo}" alt="">`;
+          } else {
+            wrap.innerHTML = `<span class="chair-occupant-emoji">${occ.avatar || "👤"}</span>`;
+          }
+          circle.appendChild(wrap);
+        }
+
+        // Lazy-fetch speaker photo if not yet cached
+        if (!photo && typeof fbGet === "function" && userPhotosCache[occ.uid] === undefined) {
+          userPhotosCache[occ.uid] = "";
+          fbGet("users/" + occ.uid + "/photoUrl").then(pUrl => {
+            if (pUrl) {
+              userPhotosCache[occ.uid] = pUrl;
+              decorateChairsWithOccupants();
+            }
+          }).catch(() => {});
+        }
+      } else if (existingOccWrap) {
+        existingOccWrap.remove();
+      }
+    }
+  }
+
+  const origRenderSeats = window.renderSeatsAndTargets;
+  window.renderSeatsAndTargets = function() {
+    if (origRenderSeats) origRenderSeats();
+    decorateChairsWithOccupants();
+  };
+
+  // Ensure seat payload carries photoUrl when taking a seat
+  const origClickSeat = window.clickSeat;
+  if (typeof origClickSeat === "function") {
+    window.clickSeat = async function(seatNum) {
+      await origClickSeat.apply(this, arguments);
+      if (typeof mySeat !== "undefined" && mySeat === seatNum && typeof activeRoomId !== "undefined" && activeRoomId && myProfilePhoto) {
+        if (typeof seatsData !== "undefined" && seatsData["seat_" + seatNum]) {
+          seatsData["seat_" + seatNum].photoUrl = myProfilePhoto;
+        }
+        decorateChairsWithOccupants();
+        if (typeof fbSet === "function") {
+          await fbSet("rooms/" + activeRoomId + "/seats/seat_" + seatNum + "/photoUrl", myProfilePhoto);
+        }
+      }
+    };
+  }
+
+  // ============================================================
+  // UNIVERSAL LOGOUT FUNCTION
+  // ============================================================
+  window.executeDolaUniversalLogout = function() {
+    try {
+      if (typeof activeRoomId !== "undefined" && activeRoomId && typeof leaveRoom === "function") {
+        try { leaveRoom(); } catch (e) {}
+      }
+    } catch (e) {}
+
+    try {
+      const allBtns = document.querySelectorAll("button, div, span, a");
+      for (const el of allBtns) {
+        if (el.id === "dola-profile-logout-btn" || el.id === "pro-logout-btn") continue;
+        const txt = (el.innerText || "").trim();
+        if ((txt === "خروج" || txt === "تسجيل الخروج") && typeof el.click === "function") {
+          el.click();
+          break;
+        }
+      }
+    } catch (e) {}
+
+    try { localStorage.clear(); } catch (e) {}
+    try { sessionStorage.clear(); } catch (e) {}
+
+    if (typeof logout === "function") {
+      try { logout(); } catch (e) {}
+    }
+
+    setTimeout(() => {
+      window.location.href = window.location.pathname + "?logout=" + Date.now();
+    }, 150);
+  };
+
+  const profModal = document.getElementById("profile-modal");
+  if (profModal) {
+    const oldProBtn = document.getElementById("pro-logout-btn");
+    if (oldProBtn) oldProBtn.remove();
+
+    if (!document.getElementById("dola-profile-logout-btn")) {
+      const logoutBtn = document.createElement("button");
+      logoutBtn.id = "dola-profile-logout-btn";
+      logoutBtn.innerText = "🚪 تسجيل الخروج من الحساب";
+      logoutBtn.style.cssText = "width:100%;margin-top:14px;padding:11px;background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;border-radius:12px;font-size:13px;font-weight:bold;cursor:pointer;";
+      logoutBtn.onclick = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.executeDolaUniversalLogout();
+      };
+      profModal.appendChild(logoutBtn);
+    }
+  }
+
+  // Inject dedicated top bar inside .gifts-panel
   const giftsPanel = document.querySelector(".gifts-panel");
   if (giftsPanel && !document.getElementById("gifts-drawer-topbar")) {
     const topBar = document.createElement("div");
@@ -456,7 +962,7 @@
 
   window.triggerRoomMicToggle = function() {
     if (typeof mySeat === "undefined" || !mySeat) {
-      if (typeof showToast === "function") showToast("👆 اضغط على مايك فارغ (+) للصعود أولاً!");
+      if (typeof showToast === "function") showToast("👆 اضغط على أي كرسي فارغ للصعود أولاً!");
       return;
     }
     if (typeof toggleMute === "function") {
@@ -499,10 +1005,13 @@
     } else if (tab === "profile") {
       if (typeof toggleGamesModal === "function") toggleGamesModal(false);
       if (typeof toggleProfileModal === "function") toggleProfileModal(true);
+      buildProProfileCard();
+      syncMyProfileData();
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  // Sync UI state continuously
   setInterval(() => {
     try {
       const isLoggedIn = (typeof userId !== "undefined" && !!userId);
@@ -518,6 +1027,13 @@
       }
 
       document.body.classList.add("dola-pro-ui");
+
+      // Refresh user photo/VIP periodically (every 6s)
+      if (Date.now() - lastPhotoFetchTime > 6000) {
+        lastPhotoFetchTime = Date.now();
+        syncMyProfileData();
+      }
+
       if (typeof currentCoins !== "undefined") {
         const coinsEl = document.getElementById("slim-coins-val");
         if (coinsEl) coinsEl.innerText = currentCoins;
@@ -532,6 +1048,7 @@
         slimTop.style.display = "none";
         lobbyNav.style.display = "none";
         roomNav.style.display = "flex";
+        decorateChairsWithOccupants();
 
         const comboBtnEl = document.getElementById("dola-combo-btn");
         const isComboVisible = comboBtnEl && comboBtnEl.style.display === "flex";
@@ -562,10 +1079,13 @@
         const pMod = document.getElementById("profile-modal");
         const gOpen = gMod && gMod.style.display === "block";
         const pOpen = pMod && pMod.style.display === "block";
+        if (pOpen && !document.getElementById("dola-pro-profile-card")) {
+          buildProProfileCard();
+        }
         if (!gOpen && !pOpen && currentLobbyTab !== "rooms") {
           updateTabHighlight("rooms");
         }
       }
     } catch (e) {}
-  }, 150);
+  }, 200);
 })();
