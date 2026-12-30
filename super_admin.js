@@ -1,4 +1,4 @@
-// Dola VoiceChat - Super Admin Dashboard (super_admin.js - Delete Account Permanently + Auto Username-to-ID Recovery)
+// Dola VoiceChat - Super Admin Dashboard (super_admin.js - Split Gifts & Games Systems + Delete Account + Auto ID Recovery)
 (function() {
   const OWNER_NAME = "hamooda";
   const ADMIN_PIN = "9704";
@@ -158,7 +158,7 @@
       display: grid;
       grid-template-columns: repeat(2, 1fr);
       gap: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
     .sa-stat-tile {
       background: #101020;
@@ -173,11 +173,37 @@
       margin-top: 8px;
       border-radius: 10px;
       border: none;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: bold;
       cursor: pointer;
       color: #fff;
       background: linear-gradient(90deg, #00897b, #00acc1);
+    }
+    .sa-sec-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #2e2e52;
+    }
+    .sa-toggle-pill {
+      padding: 5px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: bold;
+      cursor: pointer;
+      border: 1px solid;
+    }
+    .sa-toggle-pill.on {
+      background: rgba(0, 230, 118, 0.16);
+      border-color: #00e676;
+      color: #69f0ae;
+    }
+    .sa-toggle-pill.off {
+      background: rgba(255, 82, 82, 0.16);
+      border-color: #ff5252;
+      color: #ff8a80;
     }
   `;
   document.head.appendChild(style);
@@ -297,7 +323,7 @@
       saRoomsCache = (await fbGet("rooms")) || {};
       saRenderRoomsTab();
     } else if (tabName === "stats") {
-      const adm = (await fbGet("admin")) || { rtp: 85, houseProfit: 0, prizePool: 5000 };
+      const adm = (await fbGet("admin")) || {};
       saRenderStatsTab(adm);
     }
   };
@@ -479,7 +505,6 @@
     if (typeof showToast === "function") showToast(banState ? "🚫 تم حظر الحساب" : "✅ تم فك الحظر");
   };
 
-  // Permanently delete account from Firebase & force remote logout if active
   window.saDeleteUserPermanently = async function(uid) {
     const u = saUsersCache[uid];
     if (!u) return;
@@ -493,10 +518,8 @@
     );
     if (!ok) return;
 
-    // 1. Mark briefly as deletedForce so if user is currently online their device wipes localStorage & logs out
     await fbSet(`users/${uid}`, { deletedForce: true, deletedAt: Date.now() });
 
-    // 2. Remove from any room seat if sitting
     try {
       const rooms = await fbGet("rooms");
       if (rooms && typeof rooms === "object") {
@@ -515,7 +538,6 @@
       }
     } catch (e) {}
 
-    // 3. Remove completely from Firebase after 2.5 seconds (gives online client time to catch deletedForce)
     setTimeout(async () => {
       try { await fbSet(`users/${uid}`, null); } catch (e) {}
     }, 2500);
@@ -583,31 +605,84 @@
     if (typeof showToast === "function") showToast("🗑️ تم حذف الغرفة");
   };
 
+  // Split Stats & RTP Control: Independent Gifts System vs Independent Games System
   function saRenderStatsTab(adm) {
     const container = document.getElementById("sa-body-container");
     if (!container) return;
 
+    const giftsEnabled = adm.giftsStripsEnabled !== false;
+    const giftsRtp = typeof adm.giftsRtp === "number" ? adm.giftsRtp : (typeof adm.rtp === "number" ? adm.rtp : 85);
+    const giftsProfit = Number(adm.giftsProfit !== undefined ? adm.giftsProfit : (adm.houseProfit || 0));
+    const giftsPool = Number(adm.giftsPool !== undefined ? adm.giftsPool : (adm.prizePool || 5000));
+
+    const gamesEnabled = adm.gamesEnabled !== false;
+    const gamesRtp = typeof adm.gamesRtp === "number" ? adm.gamesRtp : (typeof adm.rtp === "number" ? adm.rtp : 75);
+    const gamesProfit = Number(adm.gamesProfit || 0);
+    const gamesPool = Number(adm.gamesPool || 5000);
+
     container.innerHTML = `
-      <div class="sa-stat-grid">
-        <div class="sa-stat-tile">
-          <div style="font-size:11px;color:#aaa;">💰 أرباح الإدارة</div>
-          <div style="font-size:18px;font-weight:bold;color:#00e676;margin-top:4px;">${Number(adm.houseProfit || 0).toLocaleString()} 🪙</div>
+      <!-- 1. INDEPENDENT GIFTS & STRIPS SYSTEM -->
+      <div class="sa-panel-box" style="border-color:#ffd700;">
+        <div class="sa-sec-header">
+          <span style="font-size:14px;font-weight:bold;color:#ffd700;">🎁 نظام الهدايا وأشرطة الطش</span>
+          <button class="sa-toggle-pill ${giftsEnabled ? 'on' : 'off'}" onclick="saUpdateAdminField('giftsStripsEnabled', ${!giftsEnabled})">
+            ${giftsEnabled ? '✅ الأشرطة مفعّلة' : '⛔ الأشرطة متوقفة'}
+          </button>
         </div>
-        <div class="sa-stat-tile">
-          <div style="font-size:11px;color:#aaa;">🎰 صندوق الجوائز</div>
-          <div style="font-size:18px;font-weight:bold;color:#ffd700;margin-top:4px;">${Number(adm.prizePool || 0).toLocaleString()} 🪙</div>
+
+        <div class="sa-stat-grid">
+          <div class="sa-stat-tile">
+            <div style="font-size:11px;color:#aaa;">💰 أرباح الهدايا</div>
+            <div style="font-size:17px;font-weight:bold;color:#00e676;margin-top:4px;">${giftsProfit.toLocaleString()} 🪙</div>
+          </div>
+          <div class="sa-stat-tile">
+            <div style="font-size:11px;color:#aaa;">🎰 صندوق أشرطة الهدايا</div>
+            <div style="font-size:17px;font-weight:bold;color:#ffd700;margin-top:4px;">${giftsPool.toLocaleString()} 🪙</div>
+          </div>
         </div>
+
+        <div style="font-size:12.5px;font-weight:bold;color:#fff;margin-bottom:8px;">
+          🎛️ نسبة شيل الأشرطة (Gifts RTP): <span style="color:#00e5ff;">${giftsRtp}%</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+          <button class="sa-mini-btn red" onclick="saUpdateAdminField('giftsRtp', 55)">صعب 55%</button>
+          <button class="sa-mini-btn gold" onclick="saUpdateAdminField('giftsRtp', 85)">متوازن 85%</button>
+          <button class="sa-mini-btn green" onclick="saUpdateAdminField('giftsRtp', 110)">سخي 110%</button>
+        </div>
+        <button class="sa-full-btn" onclick="saTopUpSpecificPool('giftsPool', ${giftsPool})">➕ تغذية صندوق الهدايا (+10,000 🪙)</button>
+        <button class="sa-full-btn" style="background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;" onclick="saUpdateAdminField('giftsProfit', 0)">🔄 تصفير أرباح الهدايا</button>
       </div>
 
-      <div class="sa-panel-box">
-        <div style="font-size:13px;font-weight:bold;color:#fff;margin-bottom:8px;">🎛️ التحكم بنسبة الحظ (RTP): <span style="color:#00e5ff;">${adm.rtp || 85}%</span></div>
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
-          <button class="sa-mini-btn red" onclick="saUpdateAdminField('rtp', 50)">صعب 50%</button>
-          <button class="sa-mini-btn gold" onclick="saUpdateAdminField('rtp', 85)">متوازن 85%</button>
-          <button class="sa-mini-btn green" onclick="saUpdateAdminField('rtp', 115)">سخي 115%</button>
+      <!-- 2. INDEPENDENT GAMES SYSTEM -->
+      <div class="sa-panel-box" style="border-color:#00b0ff;">
+        <div class="sa-sec-header">
+          <span style="font-size:14px;font-weight:bold;color:#00e5ff;">🎮 نظام الألعاب (صاروخ / مناجم / بلينكو)</span>
+          <button class="sa-toggle-pill ${gamesEnabled ? 'on' : 'off'}" onclick="saUpdateAdminField('gamesEnabled', ${!gamesEnabled})">
+            ${gamesEnabled ? '✅ الألعاب مفتوحة' : '⛔ الألعاب مغلقة'}
+          </button>
         </div>
-        <button class="sa-full-btn" onclick="saTopUpPool()">➕ تغذية صندوق الجوائز (+10,000 كوينز)</button>
-        <button class="sa-full-btn" style="background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;" onclick="saUpdateAdminField('houseProfit', 0)">🔄 تصفير عداد أرباح الإدارة</button>
+
+        <div class="sa-stat-grid">
+          <div class="sa-stat-tile">
+            <div style="font-size:11px;color:#aaa;">💰 أرباح الألعاب</div>
+            <div style="font-size:17px;font-weight:bold;color:#00e676;margin-top:4px;">${gamesProfit.toLocaleString()} 🪙</div>
+          </div>
+          <div class="sa-stat-tile">
+            <div style="font-size:11px;color:#aaa;">🏆 صندوق جوائز الألعاب</div>
+            <div style="font-size:17px;font-weight:bold;color:#00e5ff;margin-top:4px;">${gamesPool.toLocaleString()} 🪙</div>
+          </div>
+        </div>
+
+        <div style="font-size:12.5px;font-weight:bold;color:#fff;margin-bottom:8px;">
+          🎛️ نسبة حظ الألعاب (Games RTP): <span style="color:#00e5ff;">${gamesRtp}%</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+          <button class="sa-mini-btn red" onclick="saUpdateAdminField('gamesRtp', 50)">صعب 50%</button>
+          <button class="sa-mini-btn gold" onclick="saUpdateAdminField('gamesRtp', 75)">متوازن 75%</button>
+          <button class="sa-mini-btn green" onclick="saUpdateAdminField('gamesRtp', 95)">سخي 95%</button>
+        </div>
+        <button class="sa-full-btn" style="background:linear-gradient(90deg,#0288d1,#2979ff);" onclick="saTopUpSpecificPool('gamesPool', ${gamesPool})">➕ تغذية صندوق الألعاب (+10,000 🪙)</button>
+        <button class="sa-full-btn" style="background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;" onclick="saUpdateAdminField('gamesProfit', 0)">🔄 تصفير أرباح الألعاب</button>
       </div>
     `;
   }
@@ -615,18 +690,18 @@
   window.saUpdateAdminField = async function(field, val) {
     await fbSet(`admin/${field}`, val);
     await saSwitchTab("stats");
-    if (typeof showToast === "function") showToast("✅ تم تحديث إعدادات النظام");
+    if (typeof showToast === "function") showToast("✅ تم تحديث إعدادات النظام بنجاح");
   };
 
-  window.saTopUpPool = async function() {
-    const adm = (await fbGet("admin")) || { prizePool: 0 };
-    const nextPool = Number(adm.prizePool || 0) + 10000;
-    await fbSet("admin/prizePool", nextPool);
+  window.saTopUpSpecificPool = async function(poolKey, currentVal) {
+    const adm = (await fbGet("admin")) || {};
+    const base = typeof adm[poolKey] === "number" ? adm[poolKey] : Number(currentVal || 0);
+    const nextPool = base + 10000;
+    await fbSet(`admin/${poolKey}`, nextPool);
     await saSwitchTab("stats");
-    if (typeof showToast === "function") showToast("✅ تمت إضافة 10,000 لصندوق الجوائز");
+    if (typeof showToast === "function") showToast("✅ تمت إضافة 10,000 كوينز للصندوق");
   };
 
-  // Monitor remote ID migration, permanent deletion, username-to-ID recovery, and bans
   setInterval(async () => {
     try {
       injectProfileOwnerButton();
@@ -634,7 +709,6 @@
         const curUidStr = String(userId);
         const uNode = await fbGet(`users/${curUidStr}`);
 
-        // Case 0: Account was permanently deleted by Super Admin
         if (uNode && uNode.deletedForce) {
           migrationInProgress = true;
           await fbSet(`users/${curUidStr}`, null);
@@ -648,7 +722,6 @@
           return;
         }
 
-        // Case 1: Explicit redirect pointer exists on old ID
         if (uNode && uNode.redirectedTo) {
           migrationInProgress = true;
           const targetNewId = String(uNode.redirectedTo);
@@ -660,7 +733,6 @@
           return;
         }
 
-        // Case 2: User logged in with a fresh/orphan ID while their real account exists under another ID with the same username
         const curName = (typeof username !== "undefined" && username) ? String(username).trim() : "";
         if (curName && (!uNode || (!uNode.username && !uNode.name) || (Number(uNode.coins || 0) <= 100 && Number(uNode.xp || 0) === 0))) {
           const allUsers = await fbGet("users");
@@ -686,7 +758,6 @@
           }
         }
 
-        // Case 3: Enforce account ban
         if (!isCurrentUserOwner() && uNode && uNode.banned) {
           alert("🚫 تم حظر حسابك من قِبل إدارة التطبيق!");
           if (typeof window.executeDolaUniversalLogout === "function") {

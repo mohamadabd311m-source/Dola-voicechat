@@ -1,6 +1,8 @@
+// Dola VoiceChat - Games Module (Crash, Mines, Plinko - Independent Games Pool, Games RTP & Maintenance Switch)
 (function(){
   const ADMIN_PIN = "9704";
-  let gameWinRate = 85; // Synced with admin/rtp
+  let gameWinRate = 75; // Default Games RTP 75%
+  let gamesEnabled = true;
   let activeNewGame = "crash";
   let gBet = 10;
 
@@ -44,44 +46,61 @@
     .plinko-slot{flex:1;padding:5px 2px;border-radius:6px;font-size:10px;font-weight:bold;color:#fff;text-align:center}
     .admin-lock-btn{background:none;border:none;color:#666;font-size:14px;cursor:pointer;padding:2px 6px}
     #admin-panel-box{display:none;background:#18182c;border:2px solid #ffd700;border-radius:14px;padding:12px;margin-bottom:10px;text-align:right}
+    #games-maintenance-overlay{display:none;background:#1c1426;border:1.5px solid #ff5252;border-radius:14px;padding:24px 14px;text-align:center;margin:8px 0}
   `;
   document.head.appendChild(style);
 
-  // Unified Admin Pool & RTP Sync (reads/writes directly to 'admin' node used by super_admin.js & gifts_pro.js)
-  async function syncGamesPool(poolAdd, houseAdd, payoutSub){
-    try{
-      if(typeof fbGet !== "function" || typeof fbSet !== "function") return;
-      const adm = (await fbGet("admin")) || { rtp: 85, houseProfit: 0, prizePool: 5000 };
-      const nextProfit = Math.max(0, Number(adm.houseProfit || 0) + Number(houseAdd || 0));
-      const nextPool = Math.max(0, Number(adm.prizePool || 0) + Number(poolAdd || 0) - Number(payoutSub || 0));
+  // Helper to update independent Games pool & profit in Firebase (admin/gamesPool & admin/gamesProfit)
+  async function syncIndependentGamesPool(poolDelta, profitDelta, payoutDelta) {
+    try {
+      if (typeof fbGet !== "function" || typeof fbSet !== "function") return;
+      const adm = (await fbGet("admin")) || {};
+      let curPool = typeof adm.gamesPool === "number" ? adm.gamesPool : 5000;
+      let curProfit = typeof adm.gamesProfit === "number" ? adm.gamesProfit : 0;
+
+      curPool = Math.max(0, curPool + (poolDelta || 0) - (payoutDelta || 0));
+      curProfit = Math.max(0, curProfit + (profitDelta || 0));
+
       await Promise.all([
-        fbSet("admin/houseProfit", nextProfit),
-        fbSet("admin/prizePool", nextPool)
+        fbSet("admin/gamesPool", curPool),
+        fbSet("admin/gamesProfit", curProfit)
       ]);
-      const statsEl = document.getElementById("admin-pool-stats");
-      if(statsEl){
-        statsEl.innerHTML = `💰 أرباح الإدارة: <b>${nextProfit.toLocaleString()} 🪙</b> | 🏆 صندوق الجوائز: <b>${nextPool.toLocaleString()} 🪙</b>`;
-      }
-    }catch(e){}
+    } catch (e) {}
   }
 
-  async function syncWinRate(){
-    try{
-      if(typeof fbGet === "function"){
-        const adm = await fbGet("admin");
-        const rate = (adm && typeof adm.rtp === "number") ? adm.rtp : await fbGet("settings/game_win_rate");
-        if(typeof rate === "number" && rate >= 10 && rate <= 150){
+  function applyGamesMaintenanceUI() {
+    const maint = document.getElementById("games-maintenance-overlay");
+    const activeBody = document.getElementById("games-active-wrapper");
+    if (!maint || !activeBody) return;
+    if (!gamesEnabled) {
+      maint.style.display = "block";
+      activeBody.style.display = "none";
+    } else {
+      maint.style.display = "none";
+      activeBody.style.display = "block";
+    }
+  }
+
+  // Sync independent games settings (admin/gamesRtp & admin/gamesEnabled)
+  async function syncGamesSettings() {
+    try {
+      if (typeof fbGet === "function") {
+        const adm = (await fbGet("admin")) || {};
+        gamesEnabled = adm.gamesEnabled !== false;
+        applyGamesMaintenanceUI();
+
+        const rate = typeof adm.gamesRtp === "number" ? adm.gamesRtp : (typeof adm.rtp === "number" ? adm.rtp : 75);
+        if (rate >= 10 && rate <= 120) {
           gameWinRate = rate;
-          const clampedSlider = Math.min(120, Math.max(10, rate));
           const slider = document.getElementById("admin-rtp-slider");
           const valLabel = document.getElementById("admin-rtp-val");
           const edgeLabel = document.getElementById("admin-edge-val");
-          if(slider) slider.value = clampedSlider;
-          if(valLabel) valLabel.innerText = rate + "%";
-          if(edgeLabel) edgeLabel.innerText = Math.max(0, 100 - rate) + "%";
+          if (slider) slider.value = Math.min(95, rate);
+          if (valLabel) valLabel.innerText = rate + "%";
+          if (edgeLabel) edgeLabel.innerText = Math.max(5, 100 - rate) + "%";
         }
       }
-    }catch(e){}
+    } catch (e) {}
   }
 
   // Build new Games Modal UI
@@ -92,83 +111,92 @@
       <div class="modal-header">
         <div style="display:flex;align-items:center;gap:6px;">
           <span style="font-weight:bold;color:#ffd700;font-size:13px;">🎮 صالة الألعاب (رصيدك: <span id="modal-coins">${typeof currentCoins!=="undefined"?currentCoins:0}</span> 🪙)</span>
-          <button class="admin-lock-btn" onclick="openAdminControlPrompt()" title="إدارة">🔒</button>
+          <button class="admin-lock-btn" onclick="openAdminControlPrompt()" title="إدارة الألعاب">🔒</button>
         </div>
         <button onclick="toggleGamesModal(false)" style="background:#d32f2f;color:#fff;border:none;border-radius:10px;padding:4px 10px;cursor:pointer;font-size:11px;">إغلاق ✖</button>
       </div>
 
       <div id="admin-panel-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <span style="color:#ffd700;font-weight:bold;font-size:12px;">⚙️ لوحة تحكم المالك (نسبة الربح الموحدة)</span>
+          <span style="color:#ffd700;font-weight:bold;font-size:12px;">⚙️ تحكم الألعاب المستقل (Games RTP)</span>
           <button onclick="document.getElementById('admin-panel-box').style.display='none'" style="background:#444;color:#fff;border:none;border-radius:6px;padding:2px 8px;font-size:10px;cursor:pointer;">إخفاء</button>
         </div>
         <div style="font-size:11px;color:#ccc;margin-bottom:4px;">
-          نسبة حظ اللاعبين العامة: <b id="admin-rtp-val" style="color:#00e676;">${gameWinRate}%</b> (ربح النظام: <span id="admin-edge-val">${Math.max(0, 100-gameWinRate)}%</span>)
+          نسبة حظ الألعاب: <b id="admin-rtp-val" style="color:#00e676;">${gameWinRate}%</b> (ربح النظام: <span id="admin-edge-val">${Math.max(5, 100-gameWinRate)}%</span>)
         </div>
-        <input type="range" id="admin-rtp-slider" min="10" max="120" value="${Math.min(120, gameWinRate)}" style="width:100%;margin-bottom:8px;" oninput="previewAdminRTP(this.value)">
-        <button onclick="saveAdminRTP()" style="width:100%;background:#00c853;color:#000;font-weight:bold;border:none;padding:6px;border-radius:8px;font-size:12px;cursor:pointer;margin-bottom:8px;">💾 حفظ النسبة للجميع</button>
-        <div id="admin-pool-stats" style="font-size:11px;color:#ffd700;background:#10101e;padding:6px;border-radius:8px;text-align:center;">جاري جلب أرباح الصندوق...</div>
+        <input type="range" id="admin-rtp-slider" min="10" max="95" value="${Math.min(95, gameWinRate)}" style="width:100%;margin-bottom:8px;" oninput="previewAdminRTP(this.value)">
+        <button onclick="saveAdminRTP()" style="width:100%;background:#00c853;color:#000;font-weight:bold;border:none;padding:6px;border-radius:8px;font-size:12px;cursor:pointer;margin-bottom:8px;">💾 حفظ نسبة الألعاب للجميع</button>
+        <div id="admin-pool-stats" style="font-size:11px;color:#ffd700;background:#10101e;padding:6px;border-radius:8px;text-align:center;">جاري جلب أرباح صالة الألعاب...</div>
       </div>
 
-      <div class="new-games-tabs">
-        <div class="ng-tab active" id="ng-tab-crash" onclick="switchNewGame('crash')">🚀 الصاروخ</div>
-        <div class="ng-tab" id="ng-tab-mines" onclick="switchNewGame('mines')">💣 المناجم</div>
-        <div class="ng-tab" id="ng-tab-plinko" onclick="switchNewGame('plinko')">⚪ بلينكو</div>
+      <div id="games-maintenance-overlay">
+        <div style="font-size:32px;margin-bottom:8px;">🛠️</div>
+        <div style="font-size:14px;font-weight:bold;color:#ff8a80;margin-bottom:4px;">صالة الألعاب مغلقة مؤقتاً للصيانة</div>
+        <div style="font-size:11px;color:#bbb;">يرجى المحاولة لاحقاً، يمكنك الاستمتاع بالبث والهدايا داخل الغرف!</div>
       </div>
 
-      <div class="ng-bet-row">
-        <span>الرهان:</span>
-        <div class="ng-bet-chip selected" id="ng-bet-10" onclick="selectNewBet(10)">10 🪙</div>
-        <div class="ng-bet-chip" id="ng-bet-50" onclick="selectNewBet(50)">50 🪙</div>
-        <div class="ng-bet-chip" id="ng-bet-100" onclick="selectNewBet(100)">100 🪙</div>
-        <div class="ng-bet-chip" id="ng-bet-500" onclick="selectNewBet(500)">500 🪙</div>
-      </div>
-
-      <!-- CRASH STAGE -->
-      <div class="ng-stage" id="ng-stage-crash">
-        <div class="crash-sky">
-          <div class="crash-mult-text" id="crash-mult-display">1.00x</div>
-          <div class="crash-rocket" id="crash-rocket-icon">🚀</div>
+      <div id="games-active-wrapper">
+        <div class="new-games-tabs">
+          <div class="ng-tab active" id="ng-tab-crash" onclick="switchNewGame('crash')">🚀 الصاروخ</div>
+          <div class="ng-tab" id="ng-tab-mines" onclick="switchNewGame('mines')">💣 المناجم</div>
+          <div class="ng-tab" id="ng-tab-plinko" onclick="switchNewGame('plinko')">⚪ بلينكو</div>
         </div>
-        <div id="crash-status" style="font-size:11px;color:#ccc;margin-bottom:8px;">اسحب أرباحك قبل انفجار الصاروخ!</div>
-        <button class="play-btn" id="crash-action-btn" onclick="handleCrashAction()">🚀 ابدأ الرهان (10 🪙)</button>
-      </div>
 
-      <!-- MINES STAGE -->
-      <div class="ng-stage" id="ng-stage-mines" style="display:none;">
-        <div style="display:flex;justify-content:space-between;width:100%;font-size:11px;margin-bottom:4px;">
-          <span>عدد القنابل:
-            <select id="mines-bombs-select" style="background:#252542;color:#ffd700;border:1px solid #555;border-radius:6px;padding:2px 6px;">
-              <option value="3">3 قنابل</option>
-              <option value="5">5 قنابل</option>
-              <option value="10">10 قنابل</option>
-            </select>
-          </span>
-          <span style="color:#00e676;font-weight:bold;">المضاعف: <span id="mines-mult-display">1.00x</span></span>
+        <div class="ng-bet-row">
+          <span>الرهان:</span>
+          <div class="ng-bet-chip selected" id="ng-bet-10" onclick="selectNewBet(10)">10 🪙</div>
+          <div class="ng-bet-chip" id="ng-bet-50" onclick="selectNewBet(50)">50 🪙</div>
+          <div class="ng-bet-chip" id="ng-bet-100" onclick="selectNewBet(100)">100 🪙</div>
+          <div class="ng-bet-chip" id="ng-bet-500" onclick="selectNewBet(500)">500 🪙</div>
         </div>
-        <div class="mines-board" id="mines-board"></div>
-        <div id="mines-status" style="font-size:11px;color:#ccc;margin-bottom:6px;">اختر عدد القنابل واضغط ابدأ اللعب</div>
-        <button class="play-btn" id="mines-action-btn" onclick="handleMinesAction()">💣 ابدأ اللعب (10 🪙)</button>
-      </div>
 
-      <!-- PLINKO STAGE -->
-      <div class="ng-stage" id="ng-stage-plinko" style="display:none;">
-        <canvas id="plinko-canvas" width="260" height="145" style="background:#0d0d1a;border-radius:10px;border:1px solid #2e2e4d;"></canvas>
-        <div class="plinko-slots">
-          <div class="plinko-slot" style="background:#d32f2f;">5x</div>
-          <div class="plinko-slot" style="background:#f57c00;">1.8x</div>
-          <div class="plinko-slot" style="background:#388e3c;">1.1x</div>
-          <div class="plinko-slot" style="background:#455a64;">0.3x</div>
-          <div class="plinko-slot" style="background:#388e3c;">1.1x</div>
-          <div class="plinko-slot" style="background:#f57c00;">1.8x</div>
-          <div class="plinko-slot" style="background:#d32f2f;">5x</div>
+        <!-- CRASH STAGE -->
+        <div class="ng-stage" id="ng-stage-crash">
+          <div class="crash-sky">
+            <div class="crash-mult-text" id="crash-mult-display">1.00x</div>
+            <div class="crash-rocket" id="crash-rocket-icon">🚀</div>
+          </div>
+          <div id="crash-status" style="font-size:11px;color:#ccc;margin-bottom:8px;">اسحب أرباحك قبل انفجار الصاروخ!</div>
+          <button class="play-btn" id="crash-action-btn" onclick="handleCrashAction()">🚀 ابدأ الرهان (10 🪙)</button>
         </div>
-        <div id="plinko-status" style="font-size:11px;color:#ccc;margin:6px 0;">أسقط الكرة واربح حتى 5x!</div>
-        <button class="play-btn" id="plinko-btn" onclick="playPlinko()">⚪ إسقاط كرة (10 🪙)</button>
+
+        <!-- MINES STAGE -->
+        <div class="ng-stage" id="ng-stage-mines" style="display:none;">
+          <div style="display:flex;justify-content:space-between;width:100%;font-size:11px;margin-bottom:4px;">
+            <span>عدد القنابل:
+              <select id="mines-bombs-select" style="background:#252542;color:#ffd700;border:1px solid #555;border-radius:6px;padding:2px 6px;">
+                <option value="3">3 قنابل</option>
+                <option value="5">5 قنابل</option>
+                <option value="10">10 قنابل</option>
+              </select>
+            </span>
+            <span style="color:#00e676;font-weight:bold;">المضاعف: <span id="mines-mult-display">1.00x</span></span>
+          </div>
+          <div class="mines-board" id="mines-board"></div>
+          <div id="mines-status" style="font-size:11px;color:#ccc;margin-bottom:6px;">اختر عدد القنابل واضغط ابدأ اللعب</div>
+          <button class="play-btn" id="mines-action-btn" onclick="handleMinesAction()">💣 ابدأ اللعب (10 🪙)</button>
+        </div>
+
+        <!-- PLINKO STAGE -->
+        <div class="ng-stage" id="ng-stage-plinko" style="display:none;">
+          <canvas id="plinko-canvas" width="260" height="145" style="background:#0d0d1a;border-radius:10px;border:1px solid #2e2e4d;"></canvas>
+          <div class="plinko-slots">
+            <div class="plinko-slot" style="background:#d32f2f;">5x</div>
+            <div class="plinko-slot" style="background:#f57c00;">1.8x</div>
+            <div class="plinko-slot" style="background:#388e3c;">1.1x</div>
+            <div class="plinko-slot" style="background:#455a64;">0.3x</div>
+            <div class="plinko-slot" style="background:#388e3c;">1.1x</div>
+            <div class="plinko-slot" style="background:#f57c00;">1.8x</div>
+            <div class="plinko-slot" style="background:#d32f2f;">5x</div>
+          </div>
+          <div id="plinko-status" style="font-size:11px;color:#ccc;margin:6px 0;">أسقط الكرة واربح حتى 5x!</div>
+          <button class="play-btn" id="plinko-btn" onclick="playPlinko()">⚪ إسقاط كرة (10 🪙)</button>
+        </div>
       </div>
     `;
     renderEmptyMinesBoard();
     drawPlinkoBoard(null, null);
+    applyGamesMaintenanceUI();
   }
 
   window.switchNewGame = function(name){
@@ -197,15 +225,16 @@
 
   // --- CRASH GAME LOGIC ---
   function computeCrashPoint(){
-    const factor = Math.min(1.25, gameWinRate / 100);
+    const factor = Math.min(1.1, gameWinRate / 100);
     const r = Math.random();
-    const instantCrashProb = Math.max(0.03, 0.35 * (1 - Math.min(0.95, factor)));
+    const instantCrashProb = Math.max(0.04, 0.35 * (1 - factor));
     if(r < instantCrashProb) return 1.00;
     const raw = (0.95 * factor) / (1 - Math.random() * 0.92);
     return Math.min(25.0, Math.max(1.03, parseFloat(raw.toFixed(2))));
   }
 
   window.handleCrashAction = async function(){
+    if(!gamesEnabled){ alert("🛠️ صالة الألعاب مغلقة حالياً للصيانة!"); return; }
     if(!crashRunning){
       if(typeof currentCoins === "undefined" || currentCoins < gBet){ alert("رصيدك لا يكفي للرهان!"); return; }
       crashRunning = true;
@@ -214,7 +243,7 @@
       let newBal = currentCoins - crashBetPlaced;
       updateCoinsUI(newBal);
       await fbSet("users/"+userId+"/coins", newBal);
-      await syncGamesPool(Math.floor(crashBetPlaced*0.8), Math.floor(crashBetPlaced*0.2), 0);
+      await syncIndependentGamesPool(Math.floor(crashBetPlaced*0.8), Math.floor(crashBetPlaced*0.2), 0);
 
       crashMult = 1.00;
       crashPoint = computeCrashPoint();
@@ -265,7 +294,7 @@
       let newBal = currentCoins + winAmt;
       updateCoinsUI(newBal);
       await fbSet("users/"+userId+"/coins", newBal);
-      await syncGamesPool(0, 0, winAmt);
+      await syncIndependentGamesPool(0, 0, winAmt);
       if(typeof playSoundEffect === "function") playSoundEffect("win", winAmt >= 500);
 
       const disp = document.getElementById("crash-mult-display");
@@ -304,6 +333,7 @@
   }
 
   window.handleMinesAction = async function(){
+    if(!gamesEnabled){ alert("🛠️ صالة الألعاب مغلقة حالياً للصيانة!"); return; }
     if(!minesRunning){
       if(typeof currentCoins === "undefined" || currentCoins < gBet){ alert("رصيدك لا يكفي للرهان!"); return; }
       minesRunning = true;
@@ -313,7 +343,7 @@
       let newBal = currentCoins - minesBetPlaced;
       updateCoinsUI(newBal);
       await fbSet("users/"+userId+"/coins", newBal);
-      await syncGamesPool(Math.floor(minesBetPlaced*0.8), Math.floor(minesBetPlaced*0.2), 0);
+      await syncIndependentGamesPool(Math.floor(minesBetPlaced*0.8), Math.floor(minesBetPlaced*0.2), 0);
 
       minesGrid = Array(25).fill("gem");
       let placed = 0;
@@ -342,7 +372,7 @@
       let newBal = currentCoins + winAmt;
       updateCoinsUI(newBal);
       await fbSet("users/"+userId+"/coins", newBal);
-      await syncGamesPool(0, 0, winAmt);
+      await syncIndependentGamesPool(0, 0, winAmt);
       if(typeof playSoundEffect === "function") playSoundEffect("win", winAmt >= 500);
 
       revealAllMines();
@@ -360,7 +390,7 @@
 
   window.clickMineCell = async function(idx){
     if(!minesRunning || minesRevealed[idx]) return;
-    const houseBias = Math.max(0, (85 - gameWinRate) / 140);
+    const houseBias = Math.max(0, (80 - gameWinRate) / 140);
     if(minesGrid[idx] === "gem" && Math.random() < houseBias){
       const hiddenBombIdx = minesGrid.findIndex((v, i) => v === "bomb" && !minesRevealed[i]);
       if(hiddenBombIdx !== -1){
@@ -432,6 +462,7 @@
   }
 
   window.playPlinko = async function(){
+    if(!gamesEnabled){ alert("🛠️ صالة الألعاب مغلقة حالياً للصيانة!"); return; }
     if(plinkoDropping) return;
     if(typeof currentCoins === "undefined" || currentCoins < gBet){ alert("رصيدك لا يكفي للرهان!"); return; }
     plinkoDropping = true;
@@ -440,14 +471,14 @@
     let newBal = currentCoins - bet;
     updateCoinsUI(newBal);
     await fbSet("users/"+userId+"/coins", newBal);
-    await syncGamesPool(Math.floor(bet*0.8), Math.floor(bet*0.2), 0);
+    await syncIndependentGamesPool(Math.floor(bet*0.8), Math.floor(bet*0.2), 0);
 
     const status = document.getElementById("plinko-status");
     status.innerText = "الكرة تسقط...";
 
     const slotMults = [5.0, 1.8, 1.1, 0.3, 1.1, 1.8, 5.0];
     let slotIndex = 0;
-    const edgePull = Math.min(0.48, (gameWinRate / 100) * 0.45);
+    const edgePull = Math.min(0.49, (gameWinRate / 100) * 0.5);
     for(let step=0; step<6; step++){
       const centerBias = (slotIndex < step/2) ? (0.5 + (0.5 - edgePull)) : (0.5 - (0.5 - edgePull));
       if(Math.random() < centerBias) slotIndex++;
@@ -473,7 +504,7 @@
         newBal = currentCoins + winAmt;
         updateCoinsUI(newBal);
         await fbSet("users/"+userId+"/coins", newBal);
-        await syncGamesPool(0, 0, winAmt);
+        await syncIndependentGamesPool(0, 0, winAmt);
 
         if(mult >= 1.0){
           if(typeof playSoundEffect === "function") playSoundEffect("win", winAmt >= 500);
@@ -490,7 +521,7 @@
     }, 65);
   };
 
-  // --- ADMIN PANEL CONTROLS ---
+  // --- ADMIN PANEL CONTROLS (Synced with Independent Games System) ---
   window.openAdminControlPrompt = function(){
     const pin = prompt("🔐 أدخل رمز الإدارة السري:");
     if(pin === ADMIN_PIN){
@@ -507,26 +538,28 @@
     }
     const box = document.getElementById("admin-panel-box");
     if(box) box.style.display = "block";
-    await syncWinRate();
+    await syncGamesSettings();
     try{
-      const adm = (await fbGet("admin")) || { prizePool: 0, houseProfit: 0 };
+      const adm = (await fbGet("admin")) || {};
       const statsEl = document.getElementById("admin-pool-stats");
       if(statsEl){
-        statsEl.innerHTML = `💰 أرباح الإدارة: <b>${Number(adm.houseProfit||0).toLocaleString()} 🪙</b> | 🏆 صندوق الجوائز: <b>${Number(adm.prizePool||0).toLocaleString()} 🪙</b>`;
+        const gProfit = typeof adm.gamesProfit === "number" ? adm.gamesProfit : 0;
+        const gPool = typeof adm.gamesPool === "number" ? adm.gamesPool : 5000;
+        statsEl.innerHTML = `💰 أرباح الألعاب: <b>${gProfit.toLocaleString()} 🪙</b> | 🏆 صندوق الألعاب: <b>${gPool.toLocaleString()} 🪙</b>`;
       }
     }catch(e){}
   }
 
   window.previewAdminRTP = function(val){
     document.getElementById("admin-rtp-val").innerText = val + "%";
-    document.getElementById("admin-edge-val").innerText = Math.max(0, 100 - val) + "%";
+    document.getElementById("admin-edge-val").innerText = (100 - val) + "%";
   };
 
   window.saveAdminRTP = async function(){
     const val = parseInt(document.getElementById("admin-rtp-slider").value);
     gameWinRate = val;
-    await fbSet("admin/rtp", val);
-    if(typeof showToast === "function") showToast(`✅ تم تحديث نسبة حظ اللاعبين الموحدة إلى ${val}% للجميع!`);
+    await fbSet("admin/gamesRtp", val);
+    if(typeof showToast === "function") showToast(`✅ تم تحديث نسبة حظ الألعاب إلى ${val}% للجميع!`);
   };
 
   function hookSecretChatCommand(){
@@ -545,8 +578,9 @@
     }
   }
 
+  // Initialize
   initNewGamesUI();
-  syncWinRate();
+  syncGamesSettings();
   hookSecretChatCommand();
-  setInterval(syncWinRate, 15000);
+  setInterval(syncGamesSettings, 8000);
 })();

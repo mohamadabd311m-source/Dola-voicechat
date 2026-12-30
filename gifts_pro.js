@@ -1,4 +1,4 @@
-// Dola VoiceChat - Pro Gifts (0ms Instant Combo, Smooth Monotonic Hearts, Clean Single-Line Chat Update, 50% Receiver Payout)
+// Dola VoiceChat - Pro Gifts (Yula Balanced Strips, Persistent All-Mic Pill, Independent Gifts Pool & RTP)
 (function() {
   let seatHearts = {};
   let prevSeatOccupants = {};
@@ -47,13 +47,14 @@
       100% { transform: scale(1); }
     }
     .target-pill.all-pill {
-      background: linear-gradient(90deg, #ff8f00, #ff0055);
-      color: #fff;
-      border: 1px solid #ffd700;
-      font-weight: bold;
+      background: linear-gradient(90deg, #ff8f00, #ff0055) !important;
+      color: #fff !important;
+      border: 1.5px solid #ffd700 !important;
+      font-weight: bold !important;
+      flex-shrink: 0 !important;
     }
     .target-pill.all-pill.active {
-      box-shadow: 0 0 12px #ffd700;
+      box-shadow: 0 0 12px #ffd700 !important;
       transform: scale(1.05);
     }
 
@@ -298,6 +299,50 @@
     }
   }
 
+  // Persistent "🌟 الكل" button injector so it never vanishes when target-bar re-renders
+  function ensureAllTargetPill() {
+    if (typeof activeRoomId === "undefined" || !activeRoomId) return;
+    const targetBar = document.getElementById("target-bar");
+    if (!targetBar) return;
+
+    let activeSpeakers = [];
+    for (let i = 1; i <= 8; i++) {
+      const occ = typeof seatsData === "object" && seatsData && seatsData["seat_" + i];
+      if (occ && occ.uid) activeSpeakers.push({ seat: i, ...occ });
+    }
+
+    let allBtn = targetBar.querySelector(".all-pill");
+    if (activeSpeakers.length > 0) {
+      if (!allBtn) {
+        allBtn = document.createElement("div");
+        allBtn.className = "target-pill all-pill" + (sendAllMode || selectedTarget === "ALL" ? " active" : "");
+        allBtn.onclick = function(e) {
+          e.stopPropagation();
+          sendAllMode = true;
+          selectedTarget = "ALL";
+          document.querySelectorAll("#target-bar .target-pill:not(.all-pill)").forEach(p => p.classList.remove("active"));
+          allBtn.classList.add("active");
+        };
+        if (targetBar.children.length > 1) {
+          targetBar.insertBefore(allBtn, targetBar.children[1]);
+        } else {
+          targetBar.appendChild(allBtn);
+        }
+      }
+      allBtn.innerText = `🌟 الكل (${activeSpeakers.length})`;
+      if (sendAllMode || selectedTarget === "ALL") {
+        allBtn.classList.add("active");
+        document.querySelectorAll("#target-bar .target-pill:not(.all-pill)").forEach(p => p.classList.remove("active"));
+      } else {
+        allBtn.classList.remove("active");
+      }
+    } else {
+      sendAllMode = false;
+      if (selectedTarget === "ALL") selectedTarget = null;
+      if (allBtn) allBtn.remove();
+    }
+  }
+
   function ensureQtyBar() {
     if (typeof activeRoomId === "undefined" || !activeRoomId) {
       const stray = document.getElementById("dola-qty-bar");
@@ -464,39 +509,20 @@
     ensureQtyBar();
     updateQtyBarUI();
     renderHeartsBadgesOnSeats();
-
-    const targetBar = document.getElementById("target-bar");
-    let activeSpeakers = [];
-    for (let i = 1; i <= 8; i++) {
-      const occ = seatsData && seatsData["seat_" + i];
-      if (occ && occ.uid) activeSpeakers.push({ seat: i, ...occ });
-    }
-
-    if (targetBar && activeSpeakers.length > 0) {
-      if (!targetBar.querySelector(".all-pill")) {
-        const allBtn = document.createElement("div");
-        allBtn.className = "target-pill all-pill" + (sendAllMode ? " active" : "");
-        allBtn.innerText = `🌟 الكل (${activeSpeakers.length})`;
-        allBtn.onclick = () => {
-          sendAllMode = true;
-          selectedTarget = "ALL";
-          renderSeatsAndTargets();
-        };
-        targetBar.insertBefore(allBtn, targetBar.children[1]);
-      }
-
-      if (sendAllMode) {
-        document.querySelectorAll("#target-bar .target-pill:not(.all-pill)").forEach(p => p.classList.remove("active"));
-      }
-    } else {
-      sendAllMode = false;
-    }
+    ensureAllTargetPill();
   };
 
   const origSelectTarget = window.selectTarget;
   window.selectTarget = function(uid) {
+    if (uid === "ALL") {
+      sendAllMode = true;
+      selectedTarget = "ALL";
+      ensureAllTargetPill();
+      return;
+    }
     sendAllMode = false;
     if (origSelectTarget) origSelectTarget(uid);
+    ensureAllTargetPill();
   };
 
   function activateCombo(payload, currentCoins) {
@@ -524,6 +550,31 @@
     const p = lastComboPayload;
     window.executeDolaProGift(p.giftName, p.icon, p.price, true, p.qty);
   };
+
+  // Yula-style balanced strip roll: allows self-gifting & exciting ups/downs without draining pool infinitely
+  function rollYulaStripMultiplier(rtpPercent, availablePool, totalCost) {
+    if (availablePool <= 0 || totalCost <= 0) return 0;
+    const scale = Math.max(0.2, Math.min(1.6, rtpPercent / 85));
+    const r = Math.random() * 100;
+
+    // 1. Rare Mega Strip: 25x (~0.45% at 85% RTP)
+    if (r < (0.45 * scale) && availablePool >= totalCost * 25) {
+      return 25;
+    }
+    // 2. Big Strip: 10x (~1.6% at 85% RTP)
+    if (r < (2.05 * scale) && availablePool >= totalCost * 10) {
+      return 10;
+    }
+    // 3. Medium Strip: 3x (~6.5% at 85% RTP)
+    if (r < (8.55 * scale) && availablePool >= totalCost * 3) {
+      return 3;
+    }
+    // 4. Frequent Light Strip: 1.5x (~16% at 85% RTP)
+    if (r < (24.55 * scale) && availablePool >= Math.floor(totalCost * 1.5)) {
+      return 1.5;
+    }
+    return 0;
+  }
 
   window.executeDolaProGift = async function(giftName, icon, price, fromCombo = false, forcedQty = null) {
     if (!activeRoomId) return;
@@ -577,16 +628,16 @@
       activeComboMsgKey = "combo_" + userId + "_" + Date.now();
     }
 
-    // 1. INSTANT LOCAL EXECUTION (0ms delay)
+    // 1. INSTANT LOCAL EXECUTION (0ms delay) - Yula 30% Receiver Share
     liveCoins -= totalCost;
     liveXp = (liveXp || 0) + totalCost;
 
     const singleTargetCost = price * currentQty;
-    const receiverSharePerTarget = Math.floor(singleTargetCost * 0.50);
+    const receiverSharePerTarget = Math.floor(singleTargetCost * 0.30);
     const updatedHeartsSnapshot = {};
 
     for (const t of targets) {
-      if (t.uid === userId) {
+      if (String(t.uid) === String(userId)) {
         liveCoins += receiverSharePerTarget;
       }
       flyGiftAnimation(icon, t.seat, currentQty);
@@ -611,7 +662,7 @@
       comboBanner.style.display = "block";
       clearTimeout(window._cbTimer);
       window._cbTimer = setTimeout(() => { comboBanner.style.display = "none"; }, 3000);
-      if (typeof window.playDolaSound === "function") window.playDolaSound("win");
+      if (typeof window.playSoundEffect === "function") window.playSoundEffect("win", true);
     }
 
     const roomSnapshot = activeRoomId;
@@ -636,7 +687,7 @@
       }, 280);
     }
 
-    // 2. SAFE SEQUENTIAL BACKGROUND FINANCIAL & HEARTS SYNC
+    // 2. SAFE SEQUENTIAL BACKGROUND FINANCIAL SYNC (Independent Gifts Pool & Gifts RTP)
     enqueueSync(async () => {
       try {
         const [userObj, adminRaw] = await Promise.all([
@@ -647,26 +698,30 @@
         const dbCoins = userObj ? (userObj.coins || 0) : 0;
         const dbXp = userObj ? (userObj.xp || 0) : 0;
 
-        let adminData = adminRaw || { rtp: 85, houseProfit: 0, prizePool: 5000 };
-        let rtp = adminData.rtp || 85;
-        let pool = adminData.prizePool || 0;
-        let houseShare = Math.floor(totalCost * 0.15);
-        let poolShare = Math.floor(totalCost * 0.35);
-        pool += poolShare;
+        const adm = adminRaw || {};
+        const stripsEnabled = adm.giftsStripsEnabled !== false;
+        const giftsRtp = typeof adm.giftsRtp === "number" ? adm.giftsRtp : (typeof adm.rtp === "number" ? adm.rtp : 85);
+        let giftsPool = typeof adm.giftsPool === "number" ? adm.giftsPool : (typeof adm.prizePool === "number" ? adm.prizePool : 5000);
+        let giftsProfit = typeof adm.giftsProfit === "number" ? adm.giftsProfit : (typeof adm.houseProfit === "number" ? adm.houseProfit : 0);
+
+        // Distribution: 30% Receiver + 55% Gifts Prize Pool + 15% Gifts Admin Profit
+        const houseShare = Math.floor(totalCost * 0.15);
+        const poolShare = Math.floor(totalCost * 0.55);
+        giftsPool += poolShare;
+        giftsProfit += houseShare;
 
         let baseMult = 0;
         let winCoins = 0;
-        const roll = Math.random() * 100;
-        if (roll < (rtp / 28) && pool >= totalCost * 8) {
-          baseMult = 10;
-        } else if (roll < (rtp / 5) && pool >= totalCost * 2) {
-          baseMult = 2;
+        if (stripsEnabled) {
+          // Cap max single payout to 65% of current giftsPool so pool never empties completely
+          const safeMaxPool = Math.floor(giftsPool * 0.65);
+          baseMult = rollYulaStripMultiplier(giftsRtp, safeMaxPool, totalCost);
         }
 
-        let effectiveStripMult = baseMult * currentQty;
+        const effectiveStripMult = parseFloat((baseMult * currentQty).toFixed(1));
         if (baseMult > 0) {
-          winCoins = totalCost * baseMult;
-          pool -= winCoins;
+          winCoins = Math.floor(totalCost * baseMult);
+          giftsPool = Math.max(0, giftsPool - winCoins);
           liveCoins += winCoins;
           updateAllCoinsDisplays(liveCoins, liveXp);
         }
@@ -674,7 +729,7 @@
         let selfReceiverGain = 0;
         const receiverUpdates = [];
         for (const t of targetsSnapshot) {
-          if (t.uid === userId) {
+          if (String(t.uid) === String(userId)) {
             selfReceiverGain += receiverSharePerTarget;
           } else {
             receiverUpdates.push(
@@ -693,8 +748,8 @@
         await Promise.all([
           fbSet("users/" + userId + "/coins", finalDbCoins),
           fbSet("users/" + userId + "/xp", finalDbXp),
-          fbSet("admin/houseProfit", (adminData.houseProfit || 0) + houseShare),
-          fbSet("admin/prizePool", Math.max(0, pool)),
+          fbSet("admin/giftsProfit", giftsProfit),
+          fbSet("admin/giftsPool", giftsPool),
           ...receiverUpdates,
           ...targetsSnapshot.map(t => {
             const valToSave = Math.max(seatHearts[t.uid] || 0, updatedHeartsSnapshot[t.uid] || 0);
@@ -707,7 +762,7 @@
         if (winCoins > 0) {
           const winMsg = `🎰 كفووو! (${username}) شال شريط مضاعف ${effectiveStripMult}x من هدية${qtyLabel} ${giftName} وربح ${winCoins.toLocaleString()} كوينز!`;
           await fbPost(`rooms/${roomSnapshot}/chat`, { type: "gift", text: winMsg, time: Date.now() });
-          if (effectiveStripMult >= 50 || winCoins >= 500) {
+          if (effectiveStripMult >= 25 || winCoins >= 500) {
             if (typeof triggerGlobalBanner === "function") triggerGlobalBanner(winMsg);
           }
           if (typeof loadChat === "function") loadChat();
@@ -744,6 +799,7 @@
   setInterval(async () => {
     ensureQtyBar();
     updateQtyBarUI();
+    ensureAllTargetPill();
     syncComboPositionAndCoins();
 
     if (typeof activeRoomId === "undefined" || !activeRoomId) {
@@ -766,7 +822,6 @@
 
     checkAndResetLeftSeatHearts();
 
-    // Only pull remote hearts when local combo queue is completely idle so local taps never revert
     if (pendingQueueCount === 0 && comboCount === 0) {
       const remoteHearts = await fbGet(`rooms/${activeRoomId}/hearts`);
       const activeUids = new Set();
