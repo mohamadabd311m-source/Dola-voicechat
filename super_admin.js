@@ -1,4 +1,4 @@
-// Dola VoiceChat - Super Admin Dashboard (super_admin.js)
+// Dola VoiceChat - Super Admin Dashboard (super_admin.js - Remote ID Migration & Balance Preservation)
 (function() {
   const OWNER_NAME = "hamooda";
   const ADMIN_PIN = "9704";
@@ -6,6 +6,7 @@
   let saUsersCache = {};
   let saRoomsCache = {};
   let saActiveTab = "users";
+  let migrationInProgress = false;
 
   const style = document.createElement("style");
   style.innerHTML = `
@@ -205,6 +206,25 @@
     return false;
   }
 
+  function applyLocalStorageIdSwap(oldId, newId) {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        const v = localStorage.getItem(k);
+        if (v === oldId) {
+          localStorage.setItem(k, newId);
+        } else if (v && v.includes(oldId)) {
+          try {
+            localStorage.setItem(k, v.split(oldId).join(newId));
+          } catch (e) {}
+        }
+      }
+      localStorage.setItem("dola_uid", newId);
+      localStorage.setItem("userId", newId);
+    } catch (e) {}
+  }
+
   function injectProfileOwnerButton() {
     const profModal = document.getElementById("profile-modal");
     if (!profModal) return;
@@ -215,7 +235,7 @@
       btn.id = "sa-profile-entry-btn";
       btn.innerHTML = `🛡️ لوحة تحكم المالك (Super Admin)`;
       btn.onclick = function() { window.saOpenModal(); };
-      const logoutBtn = document.getElementById("dola-profile-logout-btn");
+      const logoutBtn = document.getElementById("pro-logout-btn") || document.getElementById("dola-profile-logout-btn");
       if (logoutBtn && logoutBtn.parentElement) {
         logoutBtn.parentElement.insertBefore(btn, logoutBtn);
       } else {
@@ -272,6 +292,8 @@
 
     const entries = Object.entries(saUsersCache).filter(([uid, u]) => {
       if (!u || typeof u !== "object") return false;
+      // Hide temporary redirect tombstones from the admin user list
+      if (u.redirectedTo) return false;
       if (!q) return true;
       const uname = (u.username || u.name || "").toLowerCase();
       return uid.toLowerCase().includes(q) || uname.includes(q);
@@ -312,11 +334,12 @@
       listHtml = `<div style="text-align:center;color:#888;padding:20px;">لا يوجد أعضاء مطابقون للبحث.</div>`;
     }
 
+    const activeCount = Object.values(saUsersCache).filter(u => u && typeof u === "object" && !u.redirectedTo).length;
     const searchInput = document.getElementById("sa-user-search-inp");
     if (!searchInput) {
       container.innerHTML = `
         <input type="text" id="sa-user-search-inp" class="sa-search-box" placeholder="🔍 ابحث بالاسم أو رقم الـ ID..." oninput="saRenderUsersTab(this.value)" value="${filterText || ''}">
-        <div style="font-size:11px;color:#aaa;margin-bottom:8px;">إجمالي المسجلين: <b>${Object.keys(saUsersCache).length}</b></div>
+        <div style="font-size:11px;color:#aaa;margin-bottom:8px;">إجمالي المسجلين: <b>${activeCount}</b></div>
         <div id="sa-users-list-wrap">${listHtml}</div>
       `;
     } else {
@@ -370,30 +393,40 @@
     const newUid = rawNewId.trim().replace(/[^a-zA-Z0-9_-]/g, "");
     if (!newUid || newUid === oldUid) return;
 
-    if (saUsersCache[newUid]) {
+    // Fetch fresh user data from Firebase so we never miss latest coins/xp
+    const freshUser = (await fbGet(`users/${oldUid}`)) || u;
+    const existingTarget = await fbGet(`users/${newUid}`);
+    if (existingTarget && !existingTarget.redirectedTo) {
       return alert("❌ هذا الـ ID مستخدم بالفعل لحساب آخر! اختر رقماً غيره.");
     }
 
-    const clonedUser = { ...u, uid: newUid, id: newUid };
+    const clonedUser = { ...freshUser, uid: newUid, id: newUid };
+    delete clonedUser.redirectedTo;
+    delete clonedUser.redirectAt;
+
+    // 1. Save complete user record under newUid
     await fbSet(`users/${newUid}`, clonedUser);
-    await fbSet(`users/${oldUid}`, null);
+
+    // 2. Leave a redirect pointer at oldUid so the user's device auto-migrates without resetting coins to 100
+    await fbSet(`users/${oldUid}`, {
+      redirectedTo: newUid,
+      redirectAt: Date.now()
+    });
 
     delete saUsersCache[oldUid];
     saUsersCache[newUid] = clonedUser;
 
     if (typeof userId !== "undefined" && userId === oldUid) {
-      try {
-        localStorage.setItem("dola_uid", newUid);
-        localStorage.setItem("userId", newUid);
-      } catch (e) {}
-      alert(`✅ تم تغيير رقم ID حسابك إلى (${newUid}). سيتم تحديث الصفحة الآن لتفعيل الرقم الجديد.`);
+      applyLocalStorageIdSwap(oldUid, newUid);
+      await fbSet(`users/${oldUid}`, null);
+      alert(`✅ تم تغيير رقم ID حسابك إلى (${newUid}) مع كامل رصيدك (${Number(clonedUser.coins || 0).toLocaleString()} 🪙). سيتم تحديث الصفحة الآن.`);
       location.reload();
       return;
     }
 
     const q = document.getElementById("sa-user-search-inp")?.value || "";
     saRenderUsersTab(q);
-    if (typeof showToast === "function") showToast(`✅ تم نقل الحساب إلى ID: ${newUid}`);
+    if (typeof showToast === "function") showToast(`✅ تم نقل الحساب ورصيده إلى ID: ${newUid}`);
   };
 
   window.saSetUserVip = async function(uid) {
@@ -532,18 +565,31 @@
     if (typeof showToast === "function") showToast("✅ تمت إضافة 10,000 لصندوق الجوائز");
   };
 
-  // Enforce ban check automatically & keep owner button visible in profile
+  // Monitor remote ID migration, bans, and owner button visibility
   setInterval(async () => {
     try {
       injectProfileOwnerButton();
-      if (typeof userId !== "undefined" && userId && !isCurrentUserOwner()) {
-        const banned = await fbGet(`users/${userId}/banned`);
-        if (banned) {
+      if (typeof userId !== "undefined" && userId && !migrationInProgress) {
+        const uNode = await fbGet(`users/${userId}`);
+        if (uNode && uNode.redirectedTo) {
+          migrationInProgress = true;
+          const targetNewId = uNode.redirectedTo;
+          applyLocalStorageIdSwap(userId, targetNewId);
+          await fbSet(`users/${userId}`, null);
+          alert(`🆔 تم تحديث رقم حسابك (ID) من الإدارة إلى (${targetNewId}) مع الاحتفاظ بكامل رصيدك! سيتم تحديث التطبيق الآن.`);
+          location.reload();
+          return;
+        }
+        if (!isCurrentUserOwner() && uNode && uNode.banned) {
           alert("🚫 تم حظر حسابك من قِبل إدارة التطبيق!");
-          if (typeof logout === "function") logout();
-          else location.reload();
+          if (typeof window.executeDolaUniversalLogout === "function") {
+            window.executeDolaUniversalLogout();
+          } else {
+            try { localStorage.clear(); } catch (e) {}
+            location.reload();
+          }
         }
       }
     } catch (e) {}
-  }, 3000);
+  }, 2000);
 })();

@@ -1,8 +1,7 @@
-// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v9)
+// Dola VoiceChat - Full-Screen Tab Views & Clean Room Bar (v10 - Reliable Logout Fix)
 (function() {
   let currentLobbyTab = "rooms";
 
-  // 1. Enforce exact mobile 1:1 viewport scale so bottom tabs never clip or require manual pinch-zoom
   let vpMeta = document.querySelector('meta[name="viewport"]');
   if (!vpMeta) {
     vpMeta = document.createElement("meta");
@@ -19,7 +18,6 @@
       box-sizing: border-box !important;
     }
 
-    /* Hide bulky top header clutter when logged in */
     body.dola-pro-ui #user-header,
     body.dola-pro-ui .top-bar {
       display: none !important;
@@ -29,7 +27,6 @@
       padding-bottom: 86px !important;
     }
 
-    /* Clean slim top bar for Lobby */
     #dola-slim-top {
       display: flex;
       justify-content: space-between;
@@ -57,7 +54,6 @@
       cursor: pointer;
     }
 
-    /* Hide lobby list ONLY via CSS class when viewing Games or Profile tabs */
     body.dola-pro-ui.tab-games #lobby-section,
     body.dola-pro-ui.tab-profile #lobby-section,
     body.dola-pro-ui.tab-games #rooms-section,
@@ -71,7 +67,6 @@
       display: none !important;
     }
 
-    /* Convert Games & Profile Modals into clean Full-Screen Tab Pages in Lobby */
     body.dola-pro-ui:not(.in-room) #games-modal,
     body.dola-pro-ui:not(.in-room) #profile-modal {
       position: static !important;
@@ -87,13 +82,11 @@
       padding-bottom: 16px !important;
     }
 
-    /* Hide redundant close 'X' buttons when in full-page tab mode */
     body.dola-pro-ui:not(.in-room) #games-modal .modal-header button:last-child,
     body.dola-pro-ui:not(.in-room) #profile-modal .modal-header button:last-child {
       display: none !important;
     }
 
-    /* Elevate Games Modal cleanly ABOVE the Room bottom bar when inside a Room */
     body.dola-pro-ui.in-room #games-modal {
       position: fixed !important;
       top: auto !important;
@@ -113,13 +106,11 @@
       padding-bottom: 12px !important;
     }
 
-    /* Hide old bulky mic controls inside room */
     body.dola-pro-ui #mic-controls,
     body.dola-pro-ui .mic-controls {
       display: none !important;
     }
 
-    /* Android-style Lobby Bottom Navigation */
     #dola-lobby-nav {
       display: none;
       position: fixed !important;
@@ -157,7 +148,6 @@
       margin-bottom: 3px;
     }
 
-    /* Room Bottom Action Bar */
     #dola-room-nav {
       display: none;
       position: fixed !important;
@@ -205,7 +195,6 @@
       border-color: #82b1ff;
     }
 
-    /* Collapsible Gifts Drawer inside Room */
     body.dola-pro-ui .gifts-panel {
       display: none;
       position: fixed !important;
@@ -229,7 +218,6 @@
       to { transform: translateY(0); opacity: 1; }
     }
 
-    /* Dedicated top header bar inside Gifts Drawer */
     #gifts-drawer-topbar {
       display: flex;
       justify-content: space-between;
@@ -257,13 +245,11 @@
       cursor: pointer;
     }
 
-    /* Expand chat box inside Room */
     body.dola-pro-ui #chat-box {
       height: 225px !important;
       max-height: 39vh !important;
     }
 
-    /* Center Combo button horizontally for effortless thumb reach */
     body.dola-pro-ui #dola-combo-btn {
       left: 50% !important;
       right: auto !important;
@@ -279,7 +265,6 @@
       bottom: 262px !important;
     }
 
-    /* Transparent floating live coins HUD centered directly above Combo button */
     #combo-live-coins {
       display: none;
       position: fixed;
@@ -308,7 +293,31 @@
   `;
   document.head.appendChild(style);
 
-  // Create slim top bar
+  // Universal Logout Function that works regardless of index.html function naming
+  window.executeDolaUniversalLogout = function() {
+    try {
+      // 1. Try clicking the original hidden "خروج" button inside #user-header or .top-bar
+      const headerBtns = document.querySelectorAll("#user-header button, .top-bar button, button");
+      for (const b of headerBtns) {
+        if (b.id === "pro-logout-btn") continue;
+        const txt = (b.innerText || "").trim();
+        if (txt === "خروج" || txt === "تسجيل الخروج") {
+          b.click();
+          break;
+        }
+      }
+      // 2. Also call known logout function names if present
+      if (typeof window.logout === "function") window.logout();
+      if (typeof window.logoutUser === "function") window.logoutUser();
+      if (typeof window.doLogout === "function") window.doLogout();
+    } catch (e) {}
+
+    // 3. Force clear all stored session keys & reload cleanly
+    try { localStorage.clear(); } catch (e) {}
+    try { sessionStorage.clear(); } catch (e) {}
+    setTimeout(() => { location.reload(); }, 120);
+  };
+
   const slimTop = document.createElement("div");
   slimTop.id = "dola-slim-top";
   slimTop.style.display = "none";
@@ -319,13 +328,11 @@
   const container = document.querySelector(".container") || document.body;
   container.insertBefore(slimTop, container.firstChild);
 
-  // Create Transparent Live Coins HUD above Combo button
   const comboCoinsHud = document.createElement("div");
   comboCoinsHud.id = "combo-live-coins";
   comboCoinsHud.innerHTML = `🪙 <span id="combo-coins-val">0</span>`;
   document.body.appendChild(comboCoinsHud);
 
-  // Create Lobby Bottom Nav
   const lobbyNav = document.createElement("div");
   lobbyNav.id = "dola-lobby-nav";
   lobbyNav.innerHTML = `
@@ -344,7 +351,6 @@
   `;
   document.body.appendChild(lobbyNav);
 
-  // Create Room Bottom Nav (with mutual toggle for Gifts and Games)
   const roomNav = document.createElement("div");
   roomNav.id = "dola-room-nav";
   roomNav.innerHTML = `
@@ -355,20 +361,19 @@
   `;
   document.body.appendChild(roomNav);
 
-  // Add Logout button inside Profile section
+  // Add working Logout button inside Profile section
   const profModal = document.getElementById("profile-modal");
   if (profModal && !document.getElementById("pro-logout-btn")) {
     const logoutBtn = document.createElement("button");
     logoutBtn.id = "pro-logout-btn";
     logoutBtn.innerText = "🚪 تسجيل الخروج من الحساب";
-    logoutBtn.style.cssText = "width:100%;margin-top:14px;padding:10px;background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;border-radius:12px;font-size:12px;font-weight:bold;cursor:pointer;";
+    logoutBtn.style.cssText = "width:100%;margin-top:14px;padding:11px;background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;border-radius:12px;font-size:13px;font-weight:bold;cursor:pointer;";
     logoutBtn.onclick = function() {
-      if (typeof logout === "function") logout();
+      window.executeDolaUniversalLogout();
     };
     profModal.appendChild(logoutBtn);
   }
 
-  // Inject dedicated top bar inside .gifts-panel
   const giftsPanel = document.querySelector(".gifts-panel");
   if (giftsPanel && !document.getElementById("gifts-drawer-topbar")) {
     const topBar = document.createElement("div");
@@ -381,7 +386,6 @@
     giftsPanel.insertBefore(topBar, giftsPanel.firstChild);
   }
 
-  // Mark lobby blocks safely
   function tagLobbyBlocks() {
     const kids = container.children;
     for (let i = 0; i < kids.length; i++) {
@@ -422,7 +426,6 @@
     if (!panel) return;
     const willOpen = (typeof forceState === "boolean") ? forceState : !panel.classList.contains("drawer-open");
     if (willOpen) {
-      // Close games drawer if open so they never overlap
       const gMod = document.getElementById("games-modal");
       if (gMod && gMod.style.display === "block" && typeof toggleGamesModal === "function") {
         toggleGamesModal(false);
@@ -445,7 +448,6 @@
       if (typeof toggleGamesModal === "function") toggleGamesModal(false);
       else if (gMod) gMod.style.display = "none";
     } else {
-      // Close gifts drawer first so they switch cleanly
       toggleGiftsDrawer(false);
       if (typeof toggleGamesModal === "function") toggleGamesModal(true);
       else if (gMod) gMod.style.display = "block";
@@ -501,7 +503,6 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Sync UI state continuously
   setInterval(() => {
     try {
       const isLoggedIn = (typeof userId !== "undefined" && !!userId);
