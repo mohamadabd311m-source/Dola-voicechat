@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Owner & Moderators Panel (Auto Owner-Name Sync + Room Password + Room Mods + Full Background + Auto-Cleanup)
+// Dola VoiceChat - Room Owner & Moderators Panel (v14 - Auto Owner Sync + Password + Mods + Full Background + Auto-Cleanup)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
@@ -191,8 +191,15 @@
   passModal.id = "dola-room-pass-modal";
   document.body.appendChild(passModal);
 
+  function getActiveRoomIdSafe() {
+    if (typeof activeRoomId !== "undefined" && activeRoomId) return String(activeRoomId);
+    const rs = document.getElementById("room-section");
+    if (rs && rs.style.display !== "none" && rs.dataset && rs.dataset.roomId) return String(rs.dataset.roomId);
+    return "";
+  }
+
   function isAppSuperOwner() {
-    return (typeof username !== "undefined" && username && username.trim().toLowerCase() === OWNER_NAME);
+    return (typeof username !== "undefined" && username && String(username).trim().toLowerCase() === OWNER_NAME);
   }
 
   function isRoomOwner(rObj) {
@@ -201,9 +208,10 @@
     const myUidStr = String(userId).trim();
     if (rObj.ownerId && String(rObj.ownerId).trim() === myUidStr) return true;
     if (rObj.creatorId && String(rObj.creatorId).trim() === myUidStr) return true;
+    if (rObj.uid && String(rObj.uid).trim() === myUidStr) return true;
     if (typeof username !== "undefined" && username) {
-      const myNameClean = username.trim().toLowerCase();
-      const possibleOwners = [rObj.owner, rObj.ownerName, rObj.creator, rObj.creatorName];
+      const myNameClean = String(username).trim().toLowerCase();
+      const possibleOwners = [rObj.owner, rObj.ownerName, rObj.creator, rObj.creatorName, rObj.host];
       for (const po of possibleOwners) {
         if (po && String(po).trim().toLowerCase() === myNameClean) {
           return true;
@@ -219,7 +227,7 @@
     const myUidStr = String(userId).trim();
     if (rObj.mods && rObj.mods[myUidStr]) return true;
     if (typeof username !== "undefined" && username && rObj.mods) {
-      const myNameClean = username.trim().toLowerCase();
+      const myNameClean = String(username).trim().toLowerCase();
       for (const val of Object.values(rObj.mods)) {
         if (typeof val === "string" && val.trim().toLowerCase() === myNameClean) return true;
       }
@@ -312,7 +320,7 @@
     passModal.classList.remove("open");
     if (typeof leaveRoom === "function") {
       try { leaveRoom(); } catch (e) {}
-    } else {
+    } else if (typeof activeRoomId !== "undefined") {
       activeRoomId = null;
     }
   };
@@ -330,8 +338,9 @@
   };
 
   async function renderRoomAdminDrawer() {
-    if (!activeRoomId) return;
-    currentRoomObj = (await fbGet(`rooms/${activeRoomId}`)) || currentRoomObj || {};
+    const rId = getActiveRoomIdSafe();
+    if (!rId) return;
+    currentRoomObj = (await fbGet(`rooms/${rId}`)) || currentRoomObj || {};
     const ownerMode = isRoomOwner(currentRoomObj);
     const hasPass = !!currentRoomObj.password;
     const modsObj = currentRoomObj.mods || {};
@@ -398,7 +407,8 @@
 
   const origClickSeat = window.clickSeat;
   window.clickSeat = async function(seatNum) {
-    if (!activeRoomId) {
+    const rId = getActiveRoomIdSafe();
+    if (!rId) {
       if (origClickSeat) return origClickSeat.apply(this, arguments);
       return;
     }
@@ -454,8 +464,8 @@
 
   function openSeatManagementPopup(seatNum, occ, ownerMode) {
     const targetIsOwner = (currentRoomObj && String(currentRoomObj.ownerId) === String(occ.uid)) ||
-                          (currentRoomObj && currentRoomObj.owner && occ.name && String(currentRoomObj.owner).trim() === String(occ.name).trim()) ||
-                          occ.name === OWNER_NAME;
+                          (currentRoomObj && currentRoomObj.owner && occ.name && String(currentRoomObj.owner).trim().toLowerCase() === String(occ.name).trim().toLowerCase()) ||
+                          (occ.name && occ.name.trim().toLowerCase() === OWNER_NAME);
     const targetIsMod = !!(currentRoomObj && currentRoomObj.mods && currentRoomObj.mods[occ.uid]);
 
     let modAssignBtn = "";
@@ -488,11 +498,12 @@
 
   window.raAddModerator = async function(targetUid, targetName) {
     seatPopup.classList.remove("open");
-    if (!activeRoomId || !isRoomOwner(currentRoomObj)) return;
-    await fbSet(`rooms/${activeRoomId}/mods/${targetUid}`, targetName || true);
+    const rId = getActiveRoomIdSafe();
+    if (!rId || !isRoomOwner(currentRoomObj)) return;
+    await fbSet(`rooms/${rId}/mods/${targetUid}`, targetName || true);
     if (!currentRoomObj.mods) currentRoomObj.mods = {};
     currentRoomObj.mods[targetUid] = targetName || true;
-    await fbPost(`rooms/${activeRoomId}/chat`, {
+    await fbPost(`rooms/${rId}/chat`, {
       type: "gift",
       text: `🛡️ قام صاحب الغرفة بتعيين (${targetName}) مشرفاً في الغرفة!`,
       time: Date.now()
@@ -503,29 +514,32 @@
 
   window.raRemoveModerator = async function(targetUid) {
     seatPopup.classList.remove("open");
-    if (!activeRoomId || !isRoomOwner(currentRoomObj)) return;
-    await fbSet(`rooms/${activeRoomId}/mods/${targetUid}`, null);
+    const rId = getActiveRoomIdSafe();
+    if (!rId || !isRoomOwner(currentRoomObj)) return;
+    await fbSet(`rooms/${rId}/mods/${targetUid}`, null);
     if (currentRoomObj.mods) delete currentRoomObj.mods[targetUid];
     if (drawer.classList.contains("open")) await renderRoomAdminDrawer();
     if (typeof showToast === "function") showToast("✅ تم سحب الإشراف");
   };
 
   window.raSetRoomPassword = async function() {
-    if (!activeRoomId || !isRoomOwner(currentRoomObj)) return;
+    const rId = getActiveRoomIdSafe();
+    if (!rId || !isRoomOwner(currentRoomObj)) return;
     const pass = prompt("🔐 أدخل كلمة سر الغرفة (أرقام أو حروف):", currentRoomObj.password || "");
     if (pass === null) return;
     const clean = pass.trim();
     if (!clean) return;
-    await fbSet(`rooms/${activeRoomId}/password`, clean);
+    await fbSet(`rooms/${rId}/password`, clean);
     currentRoomObj.password = clean;
-    sessionStorage.setItem("dola_rpass_" + activeRoomId, clean);
+    sessionStorage.setItem("dola_rpass_" + rId, clean);
     await renderRoomAdminDrawer();
     if (typeof showToast === "function") showToast(`🔐 تم قفل الغرفة بكلمة السر: ${clean}`);
   };
 
   window.raClearRoomPassword = async function() {
-    if (!activeRoomId || !isRoomOwner(currentRoomObj)) return;
-    await fbSet(`rooms/${activeRoomId}/password`, null);
+    const rId = getActiveRoomIdSafe();
+    if (!rId || !isRoomOwner(currentRoomObj)) return;
+    await fbSet(`rooms/${rId}/password`, null);
     delete currentRoomObj.password;
     await renderRoomAdminDrawer();
     if (typeof showToast === "function") showToast("🔓 تم فتح الغرفة للجميع بدون كلمة سر");
@@ -533,8 +547,9 @@
 
   window.raKickFromSeat = async function(seatNum) {
     seatPopup.classList.remove("open");
-    if (!activeRoomId || !isRoomModerator(currentRoomObj)) return;
-    await fbSet(`rooms/${activeRoomId}/seats/seat_${seatNum}`, null);
+    const rId = getActiveRoomIdSafe();
+    if (!rId || !isRoomModerator(currentRoomObj)) return;
+    await fbSet(`rooms/${rId}/seats/seat_${seatNum}`, null);
     if (typeof seatsData !== "undefined" && seatsData) delete seatsData["seat_" + seatNum];
     if (typeof renderSeatsAndTargets === "function") renderSeatsAndTargets();
     if (typeof showToast === "function") showToast("⬇ تم إنزال المتحدث من الكرسي");
@@ -542,12 +557,13 @@
 
   window.raKickFromRoom = async function(targetUid, targetName, seatNum) {
     seatPopup.classList.remove("open");
-    if (!activeRoomId || !isRoomModerator(currentRoomObj)) return;
+    const rId = getActiveRoomIdSafe();
+    if (!rId || !isRoomModerator(currentRoomObj)) return;
     if (seatNum) {
-      await fbSet(`rooms/${activeRoomId}/seats/seat_${seatNum}`, null);
+      await fbSet(`rooms/${rId}/seats/seat_${seatNum}`, null);
     }
-    await fbSet(`rooms/${activeRoomId}/kicked/${targetUid}`, Date.now());
-    await fbPost(`rooms/${activeRoomId}/chat`, {
+    await fbSet(`rooms/${rId}/kicked/${targetUid}`, Date.now());
+    await fbPost(`rooms/${rId}/chat`, {
       type: "gift",
       text: `🚫 تم طرد (${targetName}) من الغرفة بواسطة الإدارة.`,
       time: Date.now()
@@ -558,8 +574,9 @@
 
   window.raToggleSingleSeatLock = async function(seatNum, lockState) {
     seatPopup.classList.remove("open");
-    if (!activeRoomId || !isRoomModerator(currentRoomObj)) return;
-    await fbSet(`rooms/${activeRoomId}/lockedSeats/seat_${seatNum}`, lockState ? true : null);
+    const rId = getActiveRoomIdSafe();
+    if (!rId || !isRoomModerator(currentRoomObj)) return;
+    await fbSet(`rooms/${rId}/lockedSeats/seat_${seatNum}`, lockState ? true : null);
     if (!currentRoomObj.lockedSeats) currentRoomObj.lockedSeats = {};
     if (lockState) currentRoomObj.lockedSeats["seat_" + seatNum] = true;
     else delete currentRoomObj.lockedSeats["seat_" + seatNum];
@@ -568,7 +585,8 @@
   };
 
   window.raLockAllEmptySeats = async function(lockState) {
-    if (!activeRoomId || !isRoomModerator(currentRoomObj)) return;
+    const rId = getActiveRoomIdSafe();
+    if (!rId || !isRoomModerator(currentRoomObj)) return;
     const nextLocks = {};
     for (let i = 1; i <= 8; i++) {
       const occ = (typeof seatsData === "object" && seatsData) ? seatsData["seat_" + i] : null;
@@ -576,16 +594,17 @@
         nextLocks["seat_" + i] = true;
       }
     }
-    await fbSet(`rooms/${activeRoomId}/lockedSeats`, lockState ? nextLocks : null);
+    await fbSet(`rooms/${rId}/lockedSeats`, lockState ? nextLocks : null);
     if (currentRoomObj) currentRoomObj.lockedSeats = lockState ? nextLocks : {};
     syncLockedSeatsVisuals();
     if (typeof showToast === "function") showToast(lockState ? "🔒 تم قفل جميع الكراسي الفارغة" : "🔓 تم فتح جميع الكراسي");
   };
 
   window.raClearRoomChat = async function() {
-    if (!activeRoomId || !isRoomModerator(currentRoomObj)) return;
-    await fbSet(`rooms/${activeRoomId}/chat`, null);
-    await fbPost(`rooms/${activeRoomId}/chat`, {
+    const rId = getActiveRoomIdSafe();
+    if (!rId || !isRoomModerator(currentRoomObj)) return;
+    await fbSet(`rooms/${rId}/chat`, null);
+    await fbPost(`rooms/${rId}/chat`, {
       type: "gift",
       text: "🧹 تم مسح رسائل الغرفة بواسطة الإدارة.",
       time: Date.now()
@@ -594,10 +613,11 @@
   };
 
   window.raSendRoomNotice = async function() {
-    if (!activeRoomId || !isRoomModerator(currentRoomObj)) return;
+    const rId = getActiveRoomIdSafe();
+    if (!rId || !isRoomModerator(currentRoomObj)) return;
     const msg = prompt("📢 اكتب رسالة التنبيه داخل الغرفة:");
     if (!msg || !msg.trim()) return;
-    await fbPost(`rooms/${activeRoomId}/chat`, {
+    await fbPost(`rooms/${rId}/chat`, {
       type: "gift",
       text: `📢 [إدارة الغرفة]: ${msg.trim()}`,
       time: Date.now()
@@ -606,25 +626,28 @@
   };
 
   window.raSetPresetBg = async function(idx) {
-    if (!activeRoomId || !isRoomOwner(currentRoomObj)) return;
+    const rId = getActiveRoomIdSafe();
+    if (!rId || !isRoomOwner(currentRoomObj)) return;
     const bg = PRESET_BACKGROUNDS[idx];
     if (!bg) return;
-    await fbSet(`rooms/${activeRoomId}/background`, bg.css);
+    await fbSet(`rooms/${rId}/background`, bg.css);
     applyRoomBackground(bg.css);
     if (typeof showToast === "function") showToast(`🎨 تم تفعيل خلفية: ${bg.name}`);
   };
 
   window.raSetUrlBg = async function() {
-    if (!activeRoomId || !isRoomOwner(currentRoomObj)) return;
+    const rId = getActiveRoomIdSafe();
+    if (!rId || !isRoomOwner(currentRoomObj)) return;
     const url = prompt("🔗 الصق رابط الصورة المباشر:");
     if (!url || !url.trim()) return;
-    await fbSet(`rooms/${activeRoomId}/background`, url.trim());
+    await fbSet(`rooms/${rId}/background`, url.trim());
     applyRoomBackground(url.trim());
   };
 
   window.raUploadGalleryBg = function(inputEl) {
     const file = inputEl.files && inputEl.files[0];
-    if (!file || !activeRoomId || !isRoomOwner(currentRoomObj)) return;
+    const rId = getActiveRoomIdSafe();
+    if (!file || !rId || !isRoomOwner(currentRoomObj)) return;
     const reader = new FileReader();
     reader.onload = function(ev) {
       const img = new Image();
@@ -637,7 +660,7 @@
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL("image/jpeg", 0.65);
-        await fbSet(`rooms/${activeRoomId}/background`, dataUrl);
+        await fbSet(`rooms/${rId}/background`, dataUrl);
         applyRoomBackground(dataUrl);
         if (typeof showToast === "function") showToast("✅ تم تغيير خلفية الغرفة من الاستوديو!");
       };
@@ -668,18 +691,18 @@
       if (typeof userId === "undefined" || !userId || roomSyncBusy) return;
       roomSyncBusy = true;
 
-      if (typeof activeRoomId !== "undefined" && activeRoomId) {
-        const rObj = await fbGet(`rooms/${activeRoomId}`);
+      const rId = getActiveRoomIdSafe();
+      if (rId) {
+        const rObj = await fbGet(`rooms/${rId}`);
         if (!rObj) {
-          activeRoomId = null;
+          if (typeof activeRoomId !== "undefined") activeRoomId = null;
           return;
         }
         currentRoomObj = rObj;
 
-        // Auto-sync ownerId if room owner changed their ID earlier
         if (!isAppSuperOwner() && isRoomOwner(rObj) && String(rObj.ownerId || "") !== String(userId)) {
           rObj.ownerId = String(userId);
-          await fbSet(`rooms/${activeRoomId}/ownerId`, String(userId)).catch(() => {});
+          await fbSet(`rooms/${rId}/ownerId`, String(userId)).catch(() => {});
         }
 
         if (rObj.kicked && rObj.kicked[userId] && !isRoomOwner(rObj)) {
@@ -687,13 +710,13 @@
           if (Date.now() - kickTime < 5 * 60 * 1000) {
             alert("🚫 تم طردك من هذه الغرفة بواسطة الإدارة!");
             if (typeof leaveRoom === "function") leaveRoom();
-            else activeRoomId = null;
+            else if (typeof activeRoomId !== "undefined") activeRoomId = null;
             return;
           }
         }
 
-        verifyRoomPasswordGate(activeRoomId, rObj);
-        await fbSet(`rooms/${activeRoomId}/presence/${userId}`, Date.now()).catch(() => {});
+        verifyRoomPasswordGate(rId, rObj);
+        await fbSet(`rooms/${rId}/presence/${userId}`, Date.now()).catch(() => {});
 
         const metaSig = (rObj.background || "") + JSON.stringify(rObj.lockedSeats || {});
         if (metaSig !== lastCheckedRoomMeta) {
@@ -712,7 +735,7 @@
         const allRooms = await fbGet("rooms");
         if (allRooms && typeof allRooms === "object") {
           const now = Date.now();
-          for (const [rId, r] of Object.entries(allRooms)) {
+          for (const [roomKey, r] of Object.entries(allRooms)) {
             if (!r || typeof r !== "object") continue;
 
             if (r.password && r.name) {
@@ -723,7 +746,7 @@
               });
             }
 
-            const isOfficial = (r.owner || "").trim() === "الإدارة" || rId === "official_room" || rId === "room_admin";
+            const isOfficial = (r.owner || "").trim() === "الإدارة" || roomKey === "official_room" || roomKey === "room_admin";
             if (isOfficial) continue;
 
             let hasActiveUser = false;
@@ -739,7 +762,7 @@
             }
             const createdAt = Number(r.createdAt || r.time || 0);
             if (!hasActiveUser && (!createdAt || now - createdAt > 35000)) {
-              await fbSet(`rooms/${rId}`, null).catch(() => {});
+              await fbSet(`rooms/${roomKey}`, null).catch(() => {});
             }
           }
         }
@@ -748,5 +771,5 @@
     } finally {
       roomSyncBusy = false;
     }
-  }, 3000);
+  }, 2000);
 })();
