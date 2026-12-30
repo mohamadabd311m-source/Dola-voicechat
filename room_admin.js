@@ -1,15 +1,15 @@
-// Dola VoiceChat - Room Owner & Moderators Panel (v15 - Synced with rooms_directory + rooms)
+// Dola VoiceChat - Room Owner & Moderators Panel (v16 - Force !important Background + Full Sync)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
   let lastCheckedRoomMeta = "";
 
   const PRESET_BACKGROUNDS = [
-    { name: "👑 ملكي داكن", css: "linear-gradient(160deg, #141026 0%, #241236 55%, #0d0d1a 100%)" },
-    { name: "🔥 ليلي ذهبي", css: "linear-gradient(160deg, #1f160d 0%, #3b2410 55%, #120d08 100%)" },
-    { name: "🌌 مجرة زرقاء", css: "linear-gradient(160deg, #091529 0%, #102a54 55%, #060b17 100%)" },
-    { name: "🌹 مخملي أحمر", css: "linear-gradient(160deg, #260a14 0%, #4a1026 55%, #14050a 100%)" },
-    { name: "🌿 زمردي فاخر", css: "linear-gradient(160deg, #09211b 0%, #114235 55%, #05120e 100%)" }
+    { name: "👑 ملكي داكن", css: "linear-gradient(160deg, #1b1138 0%, #3b175c 55%, #110b24 100%)" },
+    { name: "🔥 ليلي ذهبي", css: "linear-gradient(160deg, #331f0a 0%, #6b3b10 55%, #1c1005 100%)" },
+    { name: "🌌 مجرة زرقاء", css: "linear-gradient(160deg, #0b224a 0%, #15458f 55%, #071229 100%)" },
+    { name: "🌹 مخملي أحمر", css: "linear-gradient(160deg, #420b1e 0%, #80153a 55%, #21050f 100%)" },
+    { name: "🌿 زمردي فاخر", css: "linear-gradient(160deg, #0b382c 0%, #166e56 55%, #061f18 100%)" }
   ];
 
   const style = document.createElement("style");
@@ -18,9 +18,6 @@
       min-height: calc(100vh - 64px) !important;
       border-radius: 16px !important;
       padding: 10px !important;
-      background-size: cover !important;
-      background-position: center center !important;
-      background-repeat: no-repeat !important;
       transition: background 0.35s ease;
     }
     #rnav-admin-btn {
@@ -149,20 +146,25 @@
   }
 
   function applyRoomBackground(bgVal) {
-    const roomSec = document.getElementById("room-section");
-    if (!roomSec) return;
-    if (!bgVal) {
-      roomSec.style.background = "";
-      roomSec.style.backgroundImage = "";
-      return;
-    }
-    if (bgVal.startsWith("data:image") || bgVal.startsWith("http")) {
-      roomSec.style.background = `linear-gradient(rgba(10,10,22,0.52), rgba(10,10,22,0.68)), url("${bgVal}")`;
-      roomSec.style.backgroundSize = "cover";
-      roomSec.style.backgroundPosition = "center";
-    } else {
-      roomSec.style.background = bgVal;
-    }
+    const targets = [document.getElementById("room-section"), document.body];
+    targets.forEach((el, idx) => {
+      if (!el) return;
+      if (!bgVal || (idx === 1 && !getActiveRoomIdSafe())) {
+        el.style.removeProperty("background");
+        el.style.removeProperty("background-image");
+        el.style.removeProperty("background-size");
+        el.style.removeProperty("background-position");
+        return;
+      }
+      if (bgVal.startsWith("data:image") || bgVal.startsWith("http")) {
+        el.style.setProperty("background", `linear-gradient(rgba(10,10,22,0.42), rgba(10,10,22,0.58)), url("${bgVal}")`, "important");
+        el.style.setProperty("background-size", "cover", "important");
+        el.style.setProperty("background-position", "center center", "important");
+        el.style.setProperty("background-repeat", "no-repeat", "important");
+      } else {
+        el.style.setProperty("background", bgVal, "important");
+      }
+    });
   }
 
   function verifyRoomPasswordGate(rId, rObj) {
@@ -607,7 +609,7 @@
           }
           if (!hasActiveUser && r.presence && typeof r.presence === "object") {
             for (const ts of Object.values(r.presence)) {
-              if (now - Number(ts || 0) < 30000) { hasActiveUser = true; break; }
+              if (now - Number(ts || 0) < 30000) { active = true; hasActiveUser = true; break; }
             }
           }
           const createdAt = Number(r.createdAt || r.time || 0);
