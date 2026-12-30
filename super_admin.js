@@ -1,4 +1,4 @@
-// Dola VoiceChat - Super Admin Dashboard (super_admin.js - Auto Username-to-ID Recovery & Sync)
+// Dola VoiceChat - Super Admin Dashboard (super_admin.js - Delete Account Permanently + Auto Username-to-ID Recovery)
 (function() {
   const OWNER_NAME = "hamooda";
   const ADMIN_PIN = "9704";
@@ -125,24 +125,26 @@
     }
     .sa-actions-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 5px;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
     }
     .sa-mini-btn {
-      padding: 7px 4px;
+      padding: 7px 2px;
       border-radius: 8px;
       border: 1px solid #454575;
       background: #22223d;
       color: #fff;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: bold;
       text-align: center;
       cursor: pointer;
+      white-space: nowrap;
     }
     .sa-mini-btn.gold { border-color: #ffd700; color: #ffd700; }
     .sa-mini-btn.cyan { border-color: #00e5ff; color: #00e5ff; }
     .sa-mini-btn.purple { border-color: #e040fb; color: #e040fb; }
     .sa-mini-btn.red { border-color: #ff5252; color: #ff8a80; }
+    .sa-mini-btn.del { border-color: #ff1744; background: #3a121e; color: #ff5252; }
     .sa-mini-btn.green { border-color: #00e676; color: #69f0ae; }
 
     .sa-panel-box {
@@ -307,7 +309,7 @@
 
     const entries = Object.entries(saUsersCache).filter(([uid, u]) => {
       if (!u || typeof u !== "object") return false;
-      if (u.redirectedTo) return false;
+      if (u.redirectedTo || u.deletedForce) return false;
       if (!q) return true;
       const uname = (u.username || u.name || "").toLowerCase();
       return uid.toLowerCase().includes(q) || uname.includes(q);
@@ -334,11 +336,12 @@
           </div>
           <div class="sa-actions-grid">
             <div class="sa-mini-btn gold" onclick="saEditUserCoins('${uid}')">🪙 رصيد</div>
-            <div class="sa-mini-btn cyan" onclick="saChangeUserId('${uid}')">🆔 تغيير ID</div>
+            <div class="sa-mini-btn cyan" onclick="saChangeUserId('${uid}')">🆔 ID</div>
             <div class="sa-mini-btn purple" onclick="saSetUserVip('${uid}')">👑 VIP</div>
             <div class="sa-mini-btn ${isBanned ? 'green' : 'red'}" onclick="saToggleBanUser('${uid}', ${!isBanned})">
-              ${isBanned ? '✅ فك حظر' : '🚫 حظر'}
+              ${isBanned ? '✅ فك' : '🚫 حظر'}
             </div>
+            <div class="sa-mini-btn del" onclick="saDeleteUserPermanently('${uid}')">🗑️ حذف</div>
           </div>
         </div>
       `;
@@ -348,7 +351,7 @@
       listHtml = `<div style="text-align:center;color:#888;padding:20px;">لا يوجد أعضاء مطابقون للبحث.</div>`;
     }
 
-    const activeCount = Object.values(saUsersCache).filter(u => u && typeof u === "object" && !u.redirectedTo).length;
+    const activeCount = Object.values(saUsersCache).filter(u => u && typeof u === "object" && !u.redirectedTo && !u.deletedForce).length;
     const searchInput = document.getElementById("sa-user-search-inp");
     if (!searchInput) {
       container.innerHTML = `
@@ -409,13 +412,14 @@
 
     const freshUser = (await fbGet(`users/${oldUid}`)) || u;
     const existingTarget = await fbGet(`users/${newUid}`);
-    if (existingTarget && !existingTarget.redirectedTo) {
+    if (existingTarget && !existingTarget.redirectedTo && !existingTarget.deletedForce) {
       return alert("❌ هذا الـ ID مستخدم بالفعل لحساب آخر! اختر رقماً غيره.");
     }
 
     const clonedUser = { ...freshUser, uid: newUid, id: newUid };
     delete clonedUser.redirectedTo;
     delete clonedUser.redirectAt;
+    delete clonedUser.deletedForce;
 
     await fbSet(`users/${newUid}`, clonedUser);
     await fbSet(`users/${oldUid}`, {
@@ -473,6 +477,53 @@
     const q = document.getElementById("sa-user-search-inp")?.value || "";
     saRenderUsersTab(q);
     if (typeof showToast === "function") showToast(banState ? "🚫 تم حظر الحساب" : "✅ تم فك الحظر");
+  };
+
+  // Permanently delete account from Firebase & force remote logout if active
+  window.saDeleteUserPermanently = async function(uid) {
+    const u = saUsersCache[uid];
+    if (!u) return;
+    const uname = u.username || u.name || uid;
+    if (uname === OWNER_NAME || (typeof userId !== "undefined" && String(userId) === String(uid))) {
+      return alert("⚠️ لا يمكن حذف حساب المالك أو حسابك الحالي!");
+    }
+
+    const ok = confirm(
+      `⚠️ تحذير: حذف نهائي!\n\nهل أنت متأكد من حذف حساب (${uname} | ID: ${uid}) نهائياً من قاعدة البيانات؟\nسيتم مسح رصيده (${Number(u.coins || 0).toLocaleString()} 🪙) وبياناته بالكامل ولا يمكن التراجع!`
+    );
+    if (!ok) return;
+
+    // 1. Mark briefly as deletedForce so if user is currently online their device wipes localStorage & logs out
+    await fbSet(`users/${uid}`, { deletedForce: true, deletedAt: Date.now() });
+
+    // 2. Remove from any room seat if sitting
+    try {
+      const rooms = await fbGet("rooms");
+      if (rooms && typeof rooms === "object") {
+        for (const [rId, rObj] of Object.entries(rooms)) {
+          if (rObj && rObj.seats) {
+            for (let s = 1; s <= 8; s++) {
+              if (rObj.seats["seat_" + s] && String(rObj.seats["seat_" + s].uid) === String(uid)) {
+                await fbSet(`rooms/${rId}/seats/seat_${s}`, null);
+              }
+            }
+          }
+          if (rObj && rObj.presence && rObj.presence[uid]) {
+            await fbSet(`rooms/${rId}/presence/${uid}`, null);
+          }
+        }
+      }
+    } catch (e) {}
+
+    // 3. Remove completely from Firebase after 2.5 seconds (gives online client time to catch deletedForce)
+    setTimeout(async () => {
+      try { await fbSet(`users/${uid}`, null); } catch (e) {}
+    }, 2500);
+
+    delete saUsersCache[uid];
+    const q = document.getElementById("sa-user-search-inp")?.value || "";
+    saRenderUsersTab(q);
+    if (typeof showToast === "function") showToast(`🗑️ تم حذف حساب (${uname}) نهائياً!`);
   };
 
   function saRenderRoomsTab() {
@@ -575,13 +626,27 @@
     if (typeof showToast === "function") showToast("✅ تمت إضافة 10,000 لصندوق الجوائز");
   };
 
-  // Monitor remote ID migration, username-to-ID recovery, and bans
+  // Monitor remote ID migration, permanent deletion, username-to-ID recovery, and bans
   setInterval(async () => {
     try {
       injectProfileOwnerButton();
       if (typeof userId !== "undefined" && userId && !migrationInProgress) {
         const curUidStr = String(userId);
         const uNode = await fbGet(`users/${curUidStr}`);
+
+        // Case 0: Account was permanently deleted by Super Admin
+        if (uNode && uNode.deletedForce) {
+          migrationInProgress = true;
+          await fbSet(`users/${curUidStr}`, null);
+          alert("🗑️ تم حذف هذا الحساب نهائياً من قِبل إدارة التطبيق.");
+          if (typeof window.executeDolaUniversalLogout === "function") {
+            window.executeDolaUniversalLogout();
+          } else {
+            try { localStorage.clear(); } catch (e) {}
+            location.reload();
+          }
+          return;
+        }
 
         // Case 1: Explicit redirect pointer exists on old ID
         if (uNode && uNode.redirectedTo) {
@@ -595,13 +660,13 @@
           return;
         }
 
-        // Case 2: User logged in with a fresh/orphan ID (like 825661) while their real account exists under another ID with the same username!
+        // Case 2: User logged in with a fresh/orphan ID while their real account exists under another ID with the same username
         const curName = (typeof username !== "undefined" && username) ? String(username).trim() : "";
         if (curName && (!uNode || (!uNode.username && !uNode.name) || (Number(uNode.coins || 0) <= 100 && Number(uNode.xp || 0) === 0))) {
           const allUsers = await fbGet("users");
           if (allUsers && typeof allUsers === "object") {
             for (const [candidateId, candidateData] of Object.entries(allUsers)) {
-              if (candidateId === curUidStr || !candidateData || typeof candidateData !== "object" || candidateData.redirectedTo) continue;
+              if (candidateId === curUidStr || !candidateData || typeof candidateData !== "object" || candidateData.redirectedTo || candidateData.deletedForce) continue;
               const candName = String(candidateData.username || candidateData.name || "").trim();
               if (candName && candName === curName) {
                 const candScore = Number(candidateData.coins || 0) + Number(candidateData.xp || 0) + (Number(candidateData.vip || 0) * 1000);
