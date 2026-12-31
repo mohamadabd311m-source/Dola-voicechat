@@ -1,4 +1,4 @@
-// Dola VoiceChat - Pro Gifts (Yula Balanced Strips, Floating +Coins, Clean Chat Filter & Silent Combo)
+// Dola VoiceChat - Pro Gifts (True Full-Bundle Multipliers, Floating +Coins, Clean Chat Filter & Silent Combo)
 (function() {
   let seatHearts = {};
   let prevSeatOccupants = {};
@@ -10,7 +10,7 @@
   let activeComboMsgKey = null;
   let chatUpdateDebounceTimer = null;
   let lastSeenAnimStamp = "";
-  let chatFilterMode = "all"; // "all" or "chat"
+  let chatFilterMode = "all";
 
   let liveCoins = null;
   let liveXp = null;
@@ -59,7 +59,6 @@
       transform: scale(1.05);
     }
 
-    /* Clean Chat Filter Bar (All vs Chat Only) */
     #dola-chat-filter-bar {
       display: flex;
       justify-content: flex-end;
@@ -87,7 +86,6 @@
       display: none !important;
     }
 
-    /* Personal Floating +Coins Toast above Combo */
     .personal-win-floater {
       position: fixed;
       left: 50%;
@@ -770,17 +768,16 @@
         let baseMult = 0;
         let winCoins = 0;
         if (stripsEnabled) {
-          const safeMaxPool = Math.floor(giftsPool * 0.65);
+          const safeMaxPool = Math.floor(giftsPool * 0.90);
           baseMult = rollYulaStripMultiplier(giftsRtp, safeMaxPool, totalCost);
         }
 
-        const effectiveStripMult = parseFloat((baseMult * currentQty).toFixed(1));
         if (baseMult > 0) {
           winCoins = Math.floor(totalCost * baseMult);
           giftsPool = Math.max(0, giftsPool - winCoins);
           liveCoins += winCoins;
           updateAllCoinsDisplays(liveCoins, liveXp);
-          showPersonalWinFloater(winCoins, effectiveStripMult);
+          showPersonalWinFloater(winCoins, baseMult);
         }
 
         let selfReceiverGain = 0;
@@ -816,11 +813,10 @@
 
         lastFirebaseSyncTime = Date.now();
 
-        // Only big strips (10x+) post to public room chat & global banner
         if (winCoins > 0 && baseMult >= 10) {
-          const winMsg = `🎰 كفووو! (${username}) شال شريط مضاعف ${effectiveStripMult}x من هدية${qtyLabel} ${giftName} وربح ${winCoins.toLocaleString()} كوينز!`;
+          const winMsg = `🎰 كفووو! (${username}) شال شريط مضاعف ${baseMult}x من هدية${qtyLabel} ${giftName} وربح ${winCoins.toLocaleString()} كوينز!`;
           await fbPost(`rooms/${roomSnapshot}/chat`, { type: "gift", text: winMsg, time: Date.now() });
-          if (effectiveStripMult >= 25 || winCoins >= 500) {
+          if (baseMult >= 25 || winCoins >= 500) {
             if (typeof triggerGlobalBanner === "function") triggerGlobalBanner(winMsg);
           }
           if (typeof loadChat === "function") loadChat();
