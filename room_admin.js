@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Owner & Moderators Panel (v22 - Single Clean createNewRoom with Anti-Double-Prompt Lock)
+// Dola VoiceChat - Room Owner & Moderators Panel (v23 - Diagnostic & Bulletproof createNewRoom)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
@@ -201,11 +201,16 @@
     isCreatingRoom = true;
     try {
       const roomTitle = prompt("اكتب اسم غرفتك الجديدة:");
-      if (!roomTitle || roomTitle.trim().length < 2) return;
-      const uidSafe = (typeof userId !== "undefined" && userId) ? String(userId) : String(Date.now());
-      const unameSafe = (typeof username !== "undefined" && username) ? String(username) : uidSafe;
+      if (!roomTitle) return;
+      const trimmed = roomTitle.trim();
+      if (trimmed.length < 2) {
+        alert("⚠️ اسم الغرفة يجب أن يكون حرفين على الأقل!");
+        return;
+      }
+      const uidSafe = (typeof userId !== "undefined" && userId) ? String(userId) : String(localStorage.getItem("dola_uid") || Date.now());
+      const unameSafe = (typeof username !== "undefined" && username) ? String(username) : String(localStorage.getItem("dola_uname") || uidSafe);
       const newId = "room_" + uidSafe + "_" + Math.floor(100 + Math.random() * 900);
-      const cleanTitle = "🔥 " + roomTitle.trim();
+      const cleanTitle = "🔥 " + trimmed;
       const now = Date.now();
       const dirObj = { id: newId, name: cleanTitle, owner: unameSafe, ownerId: uidSafe, createdAt: now };
 
@@ -214,9 +219,13 @@
 
       if (typeof enterRoom === "function") {
         await enterRoom(newId, cleanTitle, unameSafe);
+      } else {
+        await window.loadRoomsList();
       }
+    } catch (err) {
+      alert("❌ خطأ أثناء إنشاء الغرفة: " + (err && err.message ? err.message : String(err)));
     } finally {
-      setTimeout(() => { isCreatingRoom = false; }, 1000);
+      isCreatingRoom = false;
     }
   };
   window.createRoom = window.createNewRoom;
