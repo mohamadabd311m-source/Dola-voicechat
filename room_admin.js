@@ -1,8 +1,9 @@
-// Dola VoiceChat - Room Owner & Moderators Panel (v21 - Exact Match for #room-screen, .room-area, .chat-section & loadRoomsList)
+// Dola VoiceChat - Room Owner & Moderators Panel (v22 - Single Clean createNewRoom with Anti-Double-Prompt Lock)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
   let lastCheckedRoomMeta = "";
+  let isCreatingRoom = false;
 
   const PRESET_BACKGROUNDS = [
     { name: "👑 ملكي داكن", css: "linear-gradient(160deg, #1b1138 0%, #3b175c 55%, #110b24 100%)" },
@@ -155,7 +156,6 @@
     return Object.assign({}, dirData || {}, rData || {});
   }
 
-  // Override loadRoomsList safely so corrupted/partial entries never freeze the lobby
   window.loadRoomsList = async function() {
     const listEl = document.getElementById("rooms-list");
     if (!listEl) return;
@@ -196,18 +196,27 @@
     }
   };
 
-  // Override createNewRoom to save cleanly in both rooms_directory & rooms
   window.createNewRoom = async function() {
-    const roomTitle = prompt("اكتب اسم غرفتك الجديدة:");
-    if (!roomTitle || roomTitle.trim().length < 2) return;
-    const newId = "room_" + userId + "_" + Math.floor(100 + Math.random() * 900);
-    const cleanTitle = "🔥 " + roomTitle.trim();
-    const now = Date.now();
-    const dirObj = { id: newId, name: cleanTitle, owner: username, ownerId: String(userId), createdAt: now };
-    await fbSet("rooms_directory/" + newId, dirObj);
-    await fbSet("rooms/" + newId, Object.assign({}, dirObj, { presence: { [String(userId)]: now } }));
-    if (typeof enterRoom === "function") {
-      enterRoom(newId, cleanTitle, username);
+    if (isCreatingRoom) return;
+    isCreatingRoom = true;
+    try {
+      const roomTitle = prompt("اكتب اسم غرفتك الجديدة:");
+      if (!roomTitle || roomTitle.trim().length < 2) return;
+      const uidSafe = (typeof userId !== "undefined" && userId) ? String(userId) : String(Date.now());
+      const unameSafe = (typeof username !== "undefined" && username) ? String(username) : uidSafe;
+      const newId = "room_" + uidSafe + "_" + Math.floor(100 + Math.random() * 900);
+      const cleanTitle = "🔥 " + roomTitle.trim();
+      const now = Date.now();
+      const dirObj = { id: newId, name: cleanTitle, owner: unameSafe, ownerId: uidSafe, createdAt: now };
+
+      await fbSet("rooms_directory/" + newId, dirObj);
+      await fbSet("rooms/" + newId, Object.assign({}, dirObj, { presence: { [uidSafe]: now } }));
+
+      if (typeof enterRoom === "function") {
+        await enterRoom(newId, cleanTitle, unameSafe);
+      }
+    } finally {
+      setTimeout(() => { isCreatingRoom = false; }, 1000);
     }
   };
   window.createRoom = window.createNewRoom;
