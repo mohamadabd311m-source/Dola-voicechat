@@ -1,4 +1,4 @@
-// Dola VoiceChat - Full-Screen Tab Views, VIP & Exclusive ID Frames (x-series + standard), Gallery Avatar & Royal Winged Chairs (v13)
+// Dola VoiceChat - Full-Screen Tab Views, VIP & Exclusive ID Frames (x-series + standard), Gallery Avatar & Royal Winged Chairs (v14)
 (function() {
   let currentLobbyTab = "rooms";
   let myProfilePhoto = "";
@@ -8,7 +8,7 @@
   let lastPhotoFetchTime = 0;
 
   const DEFAULT_AVATAR_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">' +
+    '<svg xmlns="http://w3.org" viewBox="0 0 120 120">' +
       '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
         '<stop offset="0%" stop-color="#2c3e50"/><stop offset="100%" stop-color="#1a1a2e"/>' +
       '</linearGradient></defs>' +
@@ -70,14 +70,8 @@
       cursor: pointer;
     }
 
-    body.dola-pro-ui.tab-games #lobby-section,
-    body.dola-pro-ui.tab-profile #lobby-section,
-    body.dola-pro-ui.tab-games #rooms-section,
-    body.dola-pro-ui.tab-profile #rooms-section,
-    body.dola-pro-ui.tab-games .rooms-list-container,
-    body.dola-pro-ui.tab-profile .rooms-list-container,
-    body.dola-pro-ui.tab-games #rooms-list,
-    body.dola-pro-ui.tab-profile #rooms-list,
+    body.dola-pro-ui.tab-games #lobby-screen,
+    body.dola-pro-ui.tab-profile #lobby-screen,
     body.dola-pro-ui.tab-games .dola-lobby-block,
     body.dola-pro-ui.tab-profile .dola-lobby-block {
       display: none !important;
@@ -127,10 +121,7 @@
       display: none !important;
     }
 
-    #avatar-grid,
-    .avatar-grid,
-    .avatar-options,
-    #profile-avatars {
+    #avatars-grid {
       display: none !important;
     }
 
@@ -240,13 +231,11 @@
       text-shadow: 0 1px 3px #000, 0 0 6px rgba(0,0,0,0.95);
       direction: ltr;
     }
-    /* Exclusive x-series frames (x1.png, x2.png...) have tall top crest -> text sits in lower banner */
     .pro-id-frame-wrap.custom-crest .pro-id-text {
       margin-top: 30px;
       color: #ffe082;
       font-size: 12.5px;
     }
-    /* Standard VIP & regular custom frames -> text centered vertically */
     .pro-id-frame-wrap.vip-1 .pro-id-text,
     .pro-id-frame-wrap.vip-2 .pro-id-text,
     .pro-id-frame-wrap.vip-3 .pro-id-text,
@@ -360,8 +349,7 @@
       color: #fff;
     }
 
-    #mics-grid .mic-name,
-    #mics-grid .seat-name {
+    #mics-grid .mic-label {
       font-size: 11px !important;
       font-weight: bold !important;
       max-width: 78px !important;
@@ -561,8 +549,7 @@
     <div class="slim-brand">🎙 Dola VoiceChat</div>
     <div class="slim-coins" onclick="switchLobbyTab('profile')">🪙 <span id="slim-coins-val">0</span></div>
   `;
-  const container = document.querySelector(".container") || document.body;
-  container.insertBefore(slimTop, container.firstChild);
+  document.body.insertBefore(slimTop, document.body.firstChild);
 
   const comboCoinsHud = document.createElement("div");
   comboCoinsHud.id = "combo-live-coins";
@@ -631,7 +618,7 @@
     const uName = (typeof username !== "undefined" && username) ? username : "مستخدم";
     const uId = (typeof userId !== "undefined" && userId) ? userId : "---";
     const xpVal = (typeof currentXP !== "undefined") ? Number(currentXP || 0) : 0;
-    const lvlInfo = (typeof getLevelInfo === "function") ? getLevelInfo(xpVal) : { lvl: 1, nextXp: 1000 };
+    const lvlInfo = (typeof getLevelInfo === "function") ? getLevelInfo(xpVal) : { lvl: 1, nextMax: 100 };
     const photoSrc = myProfilePhoto || DEFAULT_AVATAR_SVG;
 
     let frameHtml = "";
@@ -675,7 +662,7 @@
       ${frameHtml}
       <div class="pro-xp-bar-wrap">
         <span>⭐ نقاط الخبرة: <b>${xpVal.toLocaleString()}</b></span>
-        <span>المستوى القادم: <b>${Number(lvlInfo.nextXp || 1000).toLocaleString()}</b></span>
+        <span>المستوى القادم: <b>${Number(lvlInfo.nextMax || 100).toLocaleString()}</b></span>
       </div>
     `;
   }
@@ -814,30 +801,19 @@
     };
   }
 
-  window.executeDolaUniversalLogout = function() {
+  window.executeDolaUniversalLogout = async function() {
     try {
-      if (typeof activeRoomId !== "undefined" && activeRoomId && typeof leaveRoom === "function") {
-        try { leaveRoom(); } catch (e) {}
+      if (typeof activeRoomId !== "undefined" && activeRoomId && typeof exitCurrentRoom === "function") {
+        await exitCurrentRoom().catch(() => {});
       }
     } catch (e) {}
 
-    try {
-      const allBtns = document.querySelectorAll("button, div, span, a");
-      for (const el of allBtns) {
-        if (el.id === "dola-profile-logout-btn" || el.id === "pro-logout-btn") continue;
-        const txt = (el.innerText || "").trim();
-        if ((txt === "خروج" || txt === "تسجيل الخروج") && typeof el.click === "function") {
-          el.click();
-          break;
-        }
-      }
-    } catch (e) {}
-
-    try { localStorage.clear(); } catch (e) {}
+    try { localStorage.removeItem("dola_uid"); } catch (e) {}
+    try { localStorage.removeItem("dola_uname"); } catch (e) {}
     try { sessionStorage.clear(); } catch (e) {}
 
-    if (typeof logout === "function") {
-      try { logout(); } catch (e) {}
+    if (typeof logoutUser === "function") {
+      try { await logoutUser(); } catch (e) {}
     }
 
     setTimeout(() => {
@@ -875,31 +851,6 @@
     `;
     giftsPanel.insertBefore(topBar, giftsPanel.firstChild);
   }
-
-  function tagLobbyBlocks() {
-    const kids = container.children;
-    for (let i = 0; i < kids.length; i++) {
-      const el = kids[i];
-      const id = el.id || "";
-      if (
-        id === "dola-slim-top" ||
-        id === "dola-lobby-nav" ||
-        id === "dola-room-nav" ||
-        id === "combo-live-coins" ||
-        id === "games-modal" ||
-        id === "profile-modal" ||
-        id === "room-section" ||
-        id.indexOf("auth") !== -1 ||
-        id.indexOf("login") !== -1 ||
-        el.querySelector("#login-user") ||
-        el.querySelector("input[type='password']")
-      ) {
-        continue;
-      }
-      el.classList.add("dola-lobby-block");
-    }
-  }
-  tagLobbyBlocks();
 
   function updateTabHighlight(tab) {
     currentLobbyTab = tab;
@@ -956,9 +907,8 @@
 
   window.triggerRoomLeaveSeat = async function() {
     if (typeof mySeat === "undefined" || !mySeat) return;
-    const origLeaveBtn = document.querySelector("#mic-controls button:last-child, .mic-controls button:last-child");
-    if (origLeaveBtn && typeof origLeaveBtn.click === "function") {
-      origLeaveBtn.click();
+    if (typeof leaveMic === "function") {
+      await leaveMic();
       return;
     }
     const seatToLeave = mySeat;
@@ -974,14 +924,13 @@
   };
 
   window.switchLobbyTab = function(tab) {
-    tagLobbyBlocks();
     updateTabHighlight(tab);
 
     if (tab === "rooms") {
       if (typeof toggleProfileModal === "function") toggleProfileModal(false);
       if (typeof toggleGamesModal === "function") toggleGamesModal(false);
-      if (typeof loadRooms === "function") {
-        try { loadRooms(); } catch (e) {}
+      if (typeof loadRoomsList === "function") {
+        try { loadRoomsList(); } catch (e) {}
       }
     } else if (tab === "games") {
       if (typeof toggleProfileModal === "function") toggleProfileModal(false);
