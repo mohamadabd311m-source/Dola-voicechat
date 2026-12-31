@@ -1,4 +1,4 @@
-// Dola VoiceChat - Super Admin Panel (v18 - Anchored on #dola-profile-logout-btn + PIN 9704)
+// Dola VoiceChat - Super Admin Panel (v19 - Official sa-profile-entry-btn + Triple-Tap ID Shortcut)
 (function() {
   const OWNER_USERNAME = "hamooda";
   const OWNER_PIN = "9704";
@@ -6,12 +6,10 @@
   function isSuperOwner() {
     if (typeof username !== "undefined" && username && String(username).trim().toLowerCase() === OWNER_USERNAME) return true;
     if (typeof userId !== "undefined" && String(userId).trim() === "111111") return true;
-    const nameEl = document.getElementById("pro-p-name");
-    if (nameEl && nameEl.innerText && nameEl.innerText.trim().toLowerCase().includes(OWNER_USERNAME)) return true;
-    const idEl = document.getElementById("pro-p-id");
-    if (idEl && idEl.innerText && idEl.innerText.includes("111111")) return true;
     const proCard = document.getElementById("dola-pro-profile-card");
     if (proCard && proCard.innerText && (proCard.innerText.includes("111111") || proCard.innerText.toLowerCase().includes(OWNER_USERNAME))) return true;
+    const bodyTxt = document.body ? document.body.innerText : "";
+    if (bodyTxt.includes("ID: 111111")) return true;
     return false;
   }
 
@@ -66,6 +64,22 @@
 
   const style = document.createElement("style");
   style.innerHTML = `
+    #sa-profile-entry-btn {
+      display: block !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      width: 100% !important;
+      margin-top: 10px !important;
+      padding: 12px !important;
+      border-radius: 12px !important;
+      border: 1.5px solid #ffd700 !important;
+      background: linear-gradient(90deg, #2a1b4d, #4a148c) !important;
+      color: #ffd700 !important;
+      font-weight: bold !important;
+      font-size: 13px !important;
+      cursor: pointer !important;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5) !important;
+    }
     #dola-super-admin-modal {
       display: none; position: fixed; inset: 0; background: rgba(6, 6, 16, 0.96);
       z-index: 2147483646; overflow-y: auto; padding: 14px; direction: rtl;
@@ -496,20 +510,20 @@
     switchSaTab("economy");
   };
 
-  // Directly attach Super Admin button right below #dola-profile-logout-btn
-  setInterval(() => {
+  // Inject button with exact whitelisted ID #sa-profile-entry-btn so ui_pro.js never hides it
+  function injectOwnerButton() {
     if (!isSuperOwner()) return;
-    const logoutBtn = document.getElementById("dola-profile-logout-btn") || document.getElementById("pro-logout-btn");
-    const targetParent = logoutBtn ? logoutBtn.parentNode : document.getElementById("profile-modal");
+    const profModal = document.getElementById("profile-modal");
+    const logoutBtn = document.getElementById("dola-profile-logout-btn");
+    const targetParent = logoutBtn ? logoutBtn.parentNode : profModal;
     if (!targetParent) return;
 
-    let btn = document.getElementById("dola-owner-open-btn");
+    let btn = document.getElementById("sa-profile-entry-btn");
     if (!btn) {
       btn = document.createElement("button");
-      btn.id = "dola-owner-open-btn";
+      btn.id = "sa-profile-entry-btn";
       btn.type = "button";
       btn.innerText = "🛡️ لوحة تحكم المالك (Super Admin)";
-      btn.style.cssText = "width:100%;margin-top:10px;padding:12px;border-radius:12px;border:1.5px solid #ffd700;background:linear-gradient(90deg,#2a1b4d,#4a148c);color:#ffd700;font-weight:bold;font-size:13px;cursor:pointer;display:block;box-shadow:0 4px 12px rgba(0,0,0,0.5);";
       btn.onclick = openSuperAdminPanel;
     }
     if (logoutBtn && logoutBtn.parentNode === targetParent) {
@@ -519,5 +533,25 @@
     } else if (btn.parentNode !== targetParent) {
       targetParent.appendChild(btn);
     }
-  }, 500);
+  }
+
+  injectOwnerButton();
+  setInterval(injectOwnerButton, 400);
+
+  // Triple-tap on ID: 111111 badge as an instant backup trigger
+  let idTapCount = 0;
+  let idTapTimer = null;
+  document.addEventListener("click", function(e) {
+    if (!isSuperOwner()) return;
+    const idWrap = e.target.closest(".pro-id-frame-wrap");
+    if (idWrap) {
+      idTapCount++;
+      clearTimeout(idTapTimer);
+      idTapTimer = setTimeout(() => { idTapCount = 0; }, 1200);
+      if (idTapCount >= 3) {
+        idTapCount = 0;
+        openSuperAdminPanel();
+      }
+    }
+  });
 })();
