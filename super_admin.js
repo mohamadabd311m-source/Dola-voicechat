@@ -1,4 +1,4 @@
-// Dola VoiceChat - Super Admin Panel (v19 - Official sa-profile-entry-btn + Triple-Tap ID Shortcut)
+// Dola VoiceChat - Super Admin Panel (v20 - Unified VIP Fields vip & vipExpire + sa-profile-entry-btn)
 (function() {
   const OWNER_USERNAME = "hamooda";
   const OWNER_PIN = "9704";
@@ -309,7 +309,9 @@
 
     wrap.innerHTML = list.map(([uid, u]) => {
       const isBanned = u.banned === true;
-      const vipLvl = u.vipLevel || 0;
+      const rawVip = Number(u.vip ?? u.vipLevel ?? 0);
+      const rawExp = Number(u.vipExpire ?? u.vipExpiry ?? 0);
+      const vipLvl = (rawVip > 0 && (!rawExp || Date.now() <= rawExp)) ? rawVip : 0;
       const customFrame = u.customIdFrame || "";
       const isSelfOwner = (u.username && u.username.trim().toLowerCase() === OWNER_USERNAME);
       return `
@@ -368,8 +370,7 @@
     await fbSet(`users/${uid}/coins`, Math.floor(num));
     u.coins = Math.floor(num);
     if (typeof userId !== "undefined" && String(userId) === String(uid)) {
-      coins = Math.floor(num);
-      if (typeof updateUI === "function") updateUI();
+      if (typeof updateCoinsUI === "function") updateCoinsUI(Math.floor(num));
     }
     renderSaUsersList();
   };
@@ -401,23 +402,33 @@
   window.saGrantVip = async function(uid) {
     const u = cachedUsers[uid];
     if (!u) return;
-    const lvlStr = prompt(`منح VIP لـ (${u.username || uid})\nأدخل مستوى الـ VIP (من 1 إلى 4، أو 0 للإلغاء):`, u.vipLevel || 4);
+    const currentVip = Number(u.vip ?? u.vipLevel ?? 4);
+    const lvlStr = prompt(`منح VIP لـ (${u.username || uid})\nأدخل مستوى الـ VIP (من 1 إلى 4، أو 0 للإلغاء):`, currentVip || 4);
     if (lvlStr === null) return;
     const lvl = parseInt(lvlStr, 10);
     if (isNaN(lvl) || lvl < 0 || lvl > 4) return alert("❌ أدخل رقماً بين 0 و 4");
     if (lvl === 0) {
-      await fbSet(`users/${uid}/vipLevel`, 0);
-      await fbSet(`users/${uid}/vipExpiry`, 0);
-      u.vipLevel = 0; u.vipExpiry = 0;
+      await Promise.all([
+        fbSet(`users/${uid}/vip`, 0),
+        fbSet(`users/${uid}/vipExpire`, 0),
+        fbSet(`users/${uid}/vipLevel`, 0),
+        fbSet(`users/${uid}/vipExpiry`, 0)
+      ]);
+      u.vip = 0; u.vipExpire = 0; u.vipLevel = 0; u.vipExpiry = 0;
     } else {
       const daysStr = prompt("أدخل عدد الأيام (مثلاً: 7 أو 30):", "30");
       const days = Math.max(1, parseInt(daysStr || "30", 10));
       const exp = Date.now() + days * 24 * 60 * 60 * 1000;
-      await fbSet(`users/${uid}/vipLevel`, lvl);
-      await fbSet(`users/${uid}/vipExpiry`, exp);
-      u.vipLevel = lvl; u.vipExpiry = exp;
+      await Promise.all([
+        fbSet(`users/${uid}/vip`, lvl),
+        fbSet(`users/${uid}/vipExpire`, exp),
+        fbSet(`users/${uid}/vipLevel`, lvl),
+        fbSet(`users/${uid}/vipExpiry`, exp)
+      ]);
+      u.vip = lvl; u.vipExpire = exp; u.vipLevel = lvl; u.vipExpiry = exp;
     }
     renderSaUsersList();
+    alert(lvl > 0 ? `✅ تم منح VIP ${lvl} للعضو (${u.username || uid}) بنجاح!` : "✅ تم إلغاء VIP العضو.");
   };
 
   window.saToggleBan = async function(uid, banState) {
@@ -510,7 +521,6 @@
     switchSaTab("economy");
   };
 
-  // Inject button with exact whitelisted ID #sa-profile-entry-btn so ui_pro.js never hides it
   function injectOwnerButton() {
     if (!isSuperOwner()) return;
     const profModal = document.getElementById("profile-modal");
@@ -538,7 +548,6 @@
   injectOwnerButton();
   setInterval(injectOwnerButton, 400);
 
-  // Triple-tap on ID: 111111 badge as an instant backup trigger
   let idTapCount = 0;
   let idTapTimer = null;
   document.addEventListener("click", function(e) {
