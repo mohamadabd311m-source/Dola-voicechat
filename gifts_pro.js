@@ -1,4 +1,4 @@
-// Dola VoiceChat - Pro Gifts (Yula Balanced Strips, Persistent All-Mic Pill, Independent Gifts Pool & RTP)
+// Dola VoiceChat - Pro Gifts (Yula Balanced Strips, Persistent All-Mic Pill, Silent Clean Combo)
 (function() {
   let seatHearts = {};
   let prevSeatOccupants = {};
@@ -170,29 +170,6 @@
       filter: drop-shadow(0 4px 10px rgba(0,0,0,0.8));
       transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.85s ease-in;
     }
-
-    #combo-float-banner {
-      position: fixed;
-      top: 135px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: linear-gradient(90deg, rgba(255,0,85,0.92), rgba(255,143,0,0.92));
-      border: 1.5px solid #ffd700;
-      color: #fff;
-      padding: 6px 18px;
-      border-radius: 25px;
-      font-size: 13px;
-      font-weight: bold;
-      z-index: 2147483646 !important;
-      display: none;
-      box-shadow: 0 5px 20px rgba(255, 0, 85, 0.6);
-      white-space: nowrap;
-      animation: slideCombo 0.3s ease-out;
-    }
-    @keyframes slideCombo {
-      from { transform: translate(-50%, -15px) scale(0.8); opacity: 0; }
-      to { transform: translate(-50%, 0) scale(1); opacity: 1; }
-    }
   `;
   document.head.appendChild(style);
 
@@ -212,13 +189,6 @@
   }
   const comboBtn = document.getElementById("dola-pro-combo-circle");
 
-  let comboBanner = document.getElementById("combo-float-banner");
-  if (!comboBanner) {
-    comboBanner = document.createElement("div");
-    comboBanner.id = "combo-float-banner";
-    document.body.appendChild(comboBanner);
-  }
-
   function enqueueSync(taskFn) {
     pendingQueueCount++;
     syncQueue = syncQueue
@@ -235,8 +205,8 @@
       liveCoins = coinsVal;
       const pill = document.getElementById("dola-combo-coins-pill");
       if (pill) pill.innerText = `🪙 ${coinsVal.toLocaleString()}`;
-      if (typeof updateBalanceUI === "function") {
-        updateBalanceUI(coinsVal, typeof xpVal === "number" ? xpVal : (liveXp || 0));
+      if (typeof updateCoinsUI === "function") {
+        updateCoinsUI(coinsVal);
       }
     }
   }
@@ -299,10 +269,9 @@
     }
   }
 
-  // Persistent "🌟 الكل" button injector so it never vanishes when target-bar re-renders
   function ensureAllTargetPill() {
     if (typeof activeRoomId === "undefined" || !activeRoomId) return;
-    const targetBar = document.getElementById("target-bar");
+    const targetBar = document.getElementById("target-row");
     if (!targetBar) return;
 
     let activeSpeakers = [];
@@ -315,13 +284,13 @@
     if (activeSpeakers.length > 0) {
       if (!allBtn) {
         allBtn = document.createElement("div");
-        allBtn.className = "target-pill all-pill" + (sendAllMode || selectedTarget === "ALL" ? " active" : "");
+        allBtn.className = "target-chip target-pill all-pill" + (sendAllMode || selectedTarget === "ALL" ? " selected active" : "");
         allBtn.onclick = function(e) {
           e.stopPropagation();
           sendAllMode = true;
           selectedTarget = "ALL";
-          document.querySelectorAll("#target-bar .target-pill:not(.all-pill)").forEach(p => p.classList.remove("active"));
-          allBtn.classList.add("active");
+          document.querySelectorAll("#target-row .target-chip:not(.all-pill)").forEach(p => p.classList.remove("selected", "active"));
+          allBtn.classList.add("selected", "active");
         };
         if (targetBar.children.length > 1) {
           targetBar.insertBefore(allBtn, targetBar.children[1]);
@@ -331,10 +300,10 @@
       }
       allBtn.innerText = `🌟 الكل (${activeSpeakers.length})`;
       if (sendAllMode || selectedTarget === "ALL") {
-        allBtn.classList.add("active");
-        document.querySelectorAll("#target-bar .target-pill:not(.all-pill)").forEach(p => p.classList.remove("active"));
+        allBtn.classList.add("selected", "active");
+        document.querySelectorAll("#target-row .target-chip:not(.all-pill)").forEach(p => p.classList.remove("selected", "active"));
       } else {
-        allBtn.classList.remove("active");
+        allBtn.classList.remove("selected", "active");
       }
     } else {
       sendAllMode = false;
@@ -551,25 +520,20 @@
     window.executeDolaProGift(p.giftName, p.icon, p.price, true, p.qty);
   };
 
-  // Yula-style balanced strip roll: allows self-gifting & exciting ups/downs without draining pool infinitely
   function rollYulaStripMultiplier(rtpPercent, availablePool, totalCost) {
     if (availablePool <= 0 || totalCost <= 0) return 0;
     const scale = Math.max(0.2, Math.min(1.6, rtpPercent / 85));
     const r = Math.random() * 100;
 
-    // 1. Rare Mega Strip: 25x (~0.45% at 85% RTP)
     if (r < (0.45 * scale) && availablePool >= totalCost * 25) {
       return 25;
     }
-    // 2. Big Strip: 10x (~1.6% at 85% RTP)
     if (r < (2.05 * scale) && availablePool >= totalCost * 10) {
       return 10;
     }
-    // 3. Medium Strip: 3x (~6.5% at 85% RTP)
     if (r < (8.55 * scale) && availablePool >= totalCost * 3) {
       return 3;
     }
-    // 4. Frequent Light Strip: 1.5x (~16% at 85% RTP)
     if (r < (24.55 * scale) && availablePool >= Math.floor(totalCost * 1.5)) {
       return 1.5;
     }
@@ -628,7 +592,6 @@
       activeComboMsgKey = "combo_" + userId + "_" + Date.now();
     }
 
-    // 1. INSTANT LOCAL EXECUTION (0ms delay) - Yula 30% Receiver Share
     liveCoins -= totalCost;
     liveXp = (liveXp || 0) + totalCost;
 
@@ -657,14 +620,6 @@
     const targetNames = targets.length > 1 ? `الجميع (${targets.length} على المايك)` : targets[0].uname;
     const chatLineText = `${icon} قام (${username}) بإهداء${qtyLabel} ${giftName} إلى (${targetNames})${comboText}`;
 
-    if (currentComboNum >= 10 && currentComboNum % 10 === 0) {
-      comboBanner.innerText = `🔥 ${username} فجّر الغرفة بكومبو x${currentComboNum}!`;
-      comboBanner.style.display = "block";
-      clearTimeout(window._cbTimer);
-      window._cbTimer = setTimeout(() => { comboBanner.style.display = "none"; }, 3000);
-      if (typeof window.playSoundEffect === "function") window.playSoundEffect("win", true);
-    }
-
     const roomSnapshot = activeRoomId;
     const targetsSnapshot = targets.map(t => ({ ...t }));
     const chatPayload = {
@@ -687,7 +642,6 @@
       }, 280);
     }
 
-    // 2. SAFE SEQUENTIAL BACKGROUND FINANCIAL SYNC (Independent Gifts Pool & Gifts RTP)
     enqueueSync(async () => {
       try {
         const [userObj, adminRaw] = await Promise.all([
@@ -704,7 +658,6 @@
         let giftsPool = typeof adm.giftsPool === "number" ? adm.giftsPool : (typeof adm.prizePool === "number" ? adm.prizePool : 5000);
         let giftsProfit = typeof adm.giftsProfit === "number" ? adm.giftsProfit : (typeof adm.houseProfit === "number" ? adm.houseProfit : 0);
 
-        // Distribution: 30% Receiver + 55% Gifts Prize Pool + 15% Gifts Admin Profit
         const houseShare = Math.floor(totalCost * 0.15);
         const poolShare = Math.floor(totalCost * 0.55);
         giftsPool += poolShare;
@@ -713,7 +666,6 @@
         let baseMult = 0;
         let winCoins = 0;
         if (stripsEnabled) {
-          // Cap max single payout to 65% of current giftsPool so pool never empties completely
           const safeMaxPool = Math.floor(giftsPool * 0.65);
           baseMult = rollYulaStripMultiplier(giftsRtp, safeMaxPool, totalCost);
         }
@@ -776,7 +728,7 @@
 
   document.addEventListener("click", function(e) {
     if (typeof activeRoomId === "undefined" || !activeRoomId) return;
-    if (e.target.closest("#dola-qty-bar") || e.target.closest("#target-bar")) return;
+    if (e.target.closest("#dola-qty-bar") || e.target.closest("#target-row")) return;
 
     const giftsRow = findGiftCardsRow();
     if (!giftsRow || !giftsRow.contains(e.target)) return;
@@ -862,12 +814,6 @@
           lastSeenAnimStamp = animStamp;
           if (lastMsg.giftAnim.sender !== username) {
             lastMsg.giftAnim.seats.forEach(s => flyGiftAnimation(lastMsg.giftAnim.icon, s, lastMsg.giftAnim.qty || 1));
-          }
-          if (lastMsg.giftAnim.combo >= 10 && lastMsg.giftAnim.combo % 10 === 0) {
-            comboBanner.innerText = `🔥 ${lastMsg.giftAnim.sender} فجّر الغرفة بكومبو x${lastMsg.giftAnim.combo}!`;
-            comboBanner.style.display = "block";
-            clearTimeout(window._cbTimer);
-            window._cbTimer = setTimeout(() => { comboBanner.style.display = "none"; }, 3000);
           }
         }
       }
