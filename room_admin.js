@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Owner & Moderators Panel (v17 - Exact Original Background Application + Full Sync)
+// Dola VoiceChat - Room Owner & Moderators Panel (v18 - Safe Room Creation + Full Background + Locks & Mods)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
@@ -23,7 +23,7 @@
     #room-section.has-custom-bg .card,
     #room-section.has-custom-bg .panel,
     #room-section.has-custom-bg .box {
-      background: rgba(15, 15, 32, 0.42) !important;
+      background: rgba(15, 15, 32, 0.40) !important;
       backdrop-filter: blur(2px);
     }
     #rnav-admin-btn {
@@ -94,7 +94,9 @@
   }
 
   function isAppSuperOwner() {
-    return (typeof username !== "undefined" && username && String(username).trim().toLowerCase() === OWNER_NAME);
+    if (typeof username !== "undefined" && username && String(username).trim().toLowerCase() === OWNER_NAME) return true;
+    if (typeof userId !== "undefined" && String(userId).trim() === "111111") return true;
+    return false;
   }
 
   function isRoomOwner(rObj) {
@@ -136,6 +138,52 @@
     return Object.assign({}, dirData || {}, rData || {});
   }
 
+  const origCreateRoom = window.createRoom;
+  window.createRoom = async function(customName) {
+    try {
+      if ((typeof username === "undefined" || !username) && typeof userId !== "undefined" && userId) {
+        const u = await fbGet(`users/${userId}`).catch(() => null);
+        if (u && u.username) {
+          window.username = u.username;
+        } else if (String(userId) === "111111") {
+          window.username = OWNER_NAME;
+        }
+      }
+    } catch (e) {}
+
+    if (typeof origCreateRoom === "function") {
+      const res = await origCreateRoom.apply(this, arguments);
+      setTimeout(async () => {
+        const rId = getActiveRoomIdSafe();
+        if (rId) {
+          const now = Date.now();
+          await fbSet(`rooms/${rId}/createdAt`, now).catch(() => {});
+          await fbSet(`rooms_directory/${rId}/createdAt`, now).catch(() => {});
+        }
+      }, 600);
+      return res;
+    }
+
+    const rName = (typeof customName === "string" && customName.trim()) ? customName.trim() : prompt("أدخل اسم الغرفة الجديدة:");
+    if (!rName || !rName.trim()) return;
+    const newId = "room_" + (typeof userId !== "undefined" ? userId : Date.now()) + "_" + Math.floor(100 + Math.random() * 899);
+    const ownerLabel = (typeof username !== "undefined" && username) ? username : (String(userId) === "111111" ? OWNER_NAME : String(userId));
+    const roomPayload = {
+      id: newId,
+      name: rName.trim(),
+      owner: ownerLabel,
+      ownerId: String(userId || ""),
+      createdAt: Date.now()
+    };
+    await fbSet(`rooms_directory/${newId}`, roomPayload);
+    await fbSet(`rooms/${newId}`, roomPayload);
+    if (typeof joinRoom === "function") {
+      await joinRoom(newId, rName.trim());
+    } else if (typeof loadRooms === "function") {
+      await loadRooms();
+    }
+  };
+
   function ensureAdminNavButton() {
     const roomNav = document.getElementById("dola-room-nav");
     if (!roomNav) return;
@@ -165,7 +213,7 @@
     }
     roomSec.classList.add("has-custom-bg");
     if (bgVal.startsWith("data:image") || bgVal.startsWith("http")) {
-      const cssImg = `linear-gradient(rgba(10,10,22,0.35), rgba(10,10,22,0.52)), url("${bgVal}")`;
+      const cssImg = `linear-gradient(rgba(10,10,22,0.32), rgba(10,10,22,0.48)), url("${bgVal}")`;
       roomSec.style.setProperty("background", cssImg, "important");
       roomSec.style.setProperty("background-size", "cover", "important");
       roomSec.style.setProperty("background-position", "center", "important");
@@ -605,13 +653,6 @@
         const now = Date.now();
         for (const roomKey of keys) {
           const r = Object.assign({}, (dirRooms && dirRooms[roomKey]) || {}, (allRooms && allRooms[roomKey]) || {});
-          if (r.password && r.name) {
-            document.querySelectorAll("#rooms-list div").forEach(el => {
-              if (el.children.length === 0 && el.innerText && el.innerText.trim() === r.name.trim()) {
-                el.innerText = "🔒 " + r.name.trim();
-              }
-            });
-          }
           const isOfficial = (r.owner || "").trim() === "الإدارة" || roomKey === "DolaRoom1" || roomKey === "official_room";
           if (isOfficial) continue;
 
@@ -627,7 +668,7 @@
             }
           }
           const createdAt = Number(r.createdAt || r.time || 0);
-          if (!hasActiveUser && (!createdAt || now - createdAt > 35000)) {
+          if (!hasActiveUser && createdAt > 0 && (now - createdAt > 120000)) {
             await fbSet(`rooms/${roomKey}`, null).catch(() => {});
             await fbSet(`rooms_directory/${roomKey}`, null).catch(() => {});
           }
@@ -637,5 +678,5 @@
     } finally {
       roomSyncBusy = false;
     }
-  }, 2000);
+  }, 2500);
 })();
