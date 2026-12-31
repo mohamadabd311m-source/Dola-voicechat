@@ -1,4 +1,4 @@
-// Dola VoiceChat - Super Admin Panel (v17 - Direct Anchor on #pro-logout-btn + PIN 9704)
+// Dola VoiceChat - Super Admin Panel (v18 - Anchored on #dola-profile-logout-btn + PIN 9704)
 (function() {
   const OWNER_USERNAME = "hamooda";
   const OWNER_PIN = "9704";
@@ -10,6 +10,8 @@
     if (nameEl && nameEl.innerText && nameEl.innerText.trim().toLowerCase().includes(OWNER_USERNAME)) return true;
     const idEl = document.getElementById("pro-p-id");
     if (idEl && idEl.innerText && idEl.innerText.includes("111111")) return true;
+    const proCard = document.getElementById("dola-pro-profile-card");
+    if (proCard && proCard.innerText && (proCard.innerText.includes("111111") || proCard.innerText.toLowerCase().includes(OWNER_USERNAME))) return true;
     return false;
   }
 
@@ -494,11 +496,11 @@
     switchSaTab("economy");
   };
 
-  // Directly attach Super Admin button right below #pro-logout-btn (تحت تسجيل الخروج)
+  // Directly attach Super Admin button right below #dola-profile-logout-btn
   setInterval(() => {
     if (!isSuperOwner()) return;
-    const logoutBtn = document.getElementById("pro-logout-btn");
-    const targetParent = logoutBtn ? logoutBtn.parentNode : (document.getElementById("pro-profile-wrap") || document.getElementById("profile-modal"));
+    const logoutBtn = document.getElementById("dola-profile-logout-btn") || document.getElementById("pro-logout-btn");
+    const targetParent = logoutBtn ? logoutBtn.parentNode : document.getElementById("profile-modal");
     if (!targetParent) return;
 
     let btn = document.getElementById("dola-owner-open-btn");
@@ -517,5 +519,5 @@
     } else if (btn.parentNode !== targetParent) {
       targetParent.appendChild(btn);
     }
-  }, 600);
+  }, 500);
 })();
