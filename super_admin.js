@@ -1,4 +1,4 @@
-// Dola VoiceChat - Super Admin Panel (v15 - Synced with rooms_directory + rooms)
+// Dola VoiceChat - Super Admin Panel (v16 - Fixed Owner Button Inside Pro Profile)
 (function() {
   const OWNER_USERNAME = "hamooda";
   const OWNER_PIN = "9704";
@@ -550,20 +550,27 @@
     switchSaTab("economy");
   };
 
+  // Inject Super Admin Button directly inside #pro-profile-wrap above logout button
   setInterval(() => {
     if (!isSuperOwner()) return;
+    const proWrap = document.getElementById("pro-profile-wrap");
+    const logoutBtn = document.getElementById("pro-logout-btn");
     const profileModal = document.getElementById("profile-modal");
-    if (!profileModal) return;
+    const container = proWrap || profileModal;
+    if (!container) return;
+
     let btn = document.getElementById("dola-owner-open-btn");
     if (!btn) {
       btn = document.createElement("button");
       btn.id = "dola-owner-open-btn";
       btn.innerText = "🛡️ لوحة تحكم المالك (Super Admin)";
-      btn.style.cssText = "width:100%;margin-top:10px;padding:11px;border-radius:12px;border:1.5px solid #ffd700;background:linear-gradient(90deg,#2a1b4d,#4a148c);color:#ffd700;font-weight:bold;font-size:13px;cursor:pointer;";
+      btn.style.cssText = "width:100%;margin-top:10px;padding:12px;border-radius:12px;border:1.5px solid #ffd700;background:linear-gradient(90deg,#2a1b4d,#4a148c);color:#ffd700;font-weight:bold;font-size:13px;cursor:pointer;display:block;box-shadow:0 4px 12px rgba(0,0,0,0.5);";
       btn.onclick = openSuperAdminPanel;
-      const logoutBtn = document.getElementById("pro-logout-btn");
-      if (logoutBtn && logoutBtn.parentNode) logoutBtn.parentNode.insertBefore(btn, logoutBtn);
-      else profileModal.appendChild(btn);
     }
-  }, 1000);
+    if (logoutBtn && logoutBtn.parentNode === container) {
+      if (btn.nextSibling !== logoutBtn) container.insertBefore(btn, logoutBtn);
+    } else if (btn.parentNode !== container) {
+      container.appendChild(btn);
+    }
+  }, 800);
 })();

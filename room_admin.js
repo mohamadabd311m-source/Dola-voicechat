@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Owner & Moderators Panel (v16 - Force !important Background + Full Sync)
+// Dola VoiceChat - Room Owner & Moderators Panel (v17 - Exact Original Background Application + Full Sync)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
@@ -14,11 +14,17 @@
 
   const style = document.createElement("style");
   style.innerHTML = `
-    body.in-room #room-section {
+    #room-section.has-custom-bg {
       min-height: calc(100vh - 64px) !important;
       border-radius: 16px !important;
       padding: 10px !important;
-      transition: background 0.35s ease;
+    }
+    #room-section.has-custom-bg > div,
+    #room-section.has-custom-bg .card,
+    #room-section.has-custom-bg .panel,
+    #room-section.has-custom-bg .box {
+      background: rgba(15, 15, 32, 0.42) !important;
+      backdrop-filter: blur(2px);
     }
     #rnav-admin-btn {
       background: linear-gradient(90deg, #4527a0, #7b1fa2);
@@ -146,25 +152,30 @@
   }
 
   function applyRoomBackground(bgVal) {
-    const targets = [document.getElementById("room-section"), document.body];
-    targets.forEach((el, idx) => {
-      if (!el) return;
-      if (!bgVal || (idx === 1 && !getActiveRoomIdSafe())) {
-        el.style.removeProperty("background");
-        el.style.removeProperty("background-image");
-        el.style.removeProperty("background-size");
-        el.style.removeProperty("background-position");
-        return;
-      }
-      if (bgVal.startsWith("data:image") || bgVal.startsWith("http")) {
-        el.style.setProperty("background", `linear-gradient(rgba(10,10,22,0.42), rgba(10,10,22,0.58)), url("${bgVal}")`, "important");
-        el.style.setProperty("background-size", "cover", "important");
-        el.style.setProperty("background-position", "center center", "important");
-        el.style.setProperty("background-repeat", "no-repeat", "important");
-      } else {
-        el.style.setProperty("background", bgVal, "important");
-      }
-    });
+    const roomSec = document.getElementById("room-section");
+    if (!roomSec) return;
+    if (!bgVal) {
+      roomSec.classList.remove("has-custom-bg");
+      roomSec.style.removeProperty("background");
+      roomSec.style.removeProperty("background-image");
+      roomSec.style.removeProperty("background-size");
+      roomSec.style.removeProperty("background-position");
+      document.body.style.removeProperty("background");
+      return;
+    }
+    roomSec.classList.add("has-custom-bg");
+    if (bgVal.startsWith("data:image") || bgVal.startsWith("http")) {
+      const cssImg = `linear-gradient(rgba(10,10,22,0.35), rgba(10,10,22,0.52)), url("${bgVal}")`;
+      roomSec.style.setProperty("background", cssImg, "important");
+      roomSec.style.setProperty("background-size", "cover", "important");
+      roomSec.style.setProperty("background-position", "center", "important");
+      document.body.style.setProperty("background", cssImg, "important");
+      document.body.style.setProperty("background-size", "cover", "important");
+      document.body.style.setProperty("background-position", "center", "important");
+    } else {
+      roomSec.style.setProperty("background", bgVal, "important");
+      document.body.style.setProperty("background", bgVal, "important");
+    }
   }
 
   function verifyRoomPasswordGate(rId, rObj) {
@@ -482,6 +493,7 @@
     const bg = PRESET_BACKGROUNDS[idx];
     if (!bg) return;
     await fbSet(`rooms/${rId}/background`, bg.css);
+    await fbSet(`rooms_directory/${rId}/background`, bg.css).catch(() => {});
     applyRoomBackground(bg.css);
     if (typeof showToast === "function") showToast(`🎨 تم تفعيل خلفية: ${bg.name}`);
   };
@@ -492,6 +504,7 @@
     const url = prompt("🔗 الصق رابط الصورة المباشر:");
     if (!url || !url.trim()) return;
     await fbSet(`rooms/${rId}/background`, url.trim());
+    await fbSet(`rooms_directory/${rId}/background`, url.trim()).catch(() => {});
     applyRoomBackground(url.trim());
   };
 
@@ -511,6 +524,7 @@
         canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL("image/jpeg", 0.65);
         await fbSet(`rooms/${rId}/background`, dataUrl);
+        await fbSet(`rooms_directory/${rId}/background`, dataUrl).catch(() => {});
         applyRoomBackground(dataUrl);
         if (typeof showToast === "function") showToast("✅ تم تغيير خلفية الغرفة من الاستوديو!");
       };
@@ -609,7 +623,7 @@
           }
           if (!hasActiveUser && r.presence && typeof r.presence === "object") {
             for (const ts of Object.values(r.presence)) {
-              if (now - Number(ts || 0) < 30000) { active = true; hasActiveUser = true; break; }
+              if (now - Number(ts || 0) < 30000) { hasActiveUser = true; break; }
             }
           }
           const createdAt = Number(r.createdAt || r.time || 0);
