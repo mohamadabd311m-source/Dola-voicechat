@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Owner & Moderators Panel (v19 - Direct Create Room Intercept + Full Override Background)
+// Dola VoiceChat - Room Owner & Moderators Panel (v20 - Full Screen Container Transparency Fix)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
@@ -23,19 +23,28 @@
       background-attachment: fixed !important;
       background-repeat: no-repeat !important;
     }
+    html.dola-bg-active .container,
     body.dola-bg-active .container,
     body.dola-bg-active #room-section {
       background: transparent !important;
       background-color: transparent !important;
-      min-height: calc(100vh - 64px) !important;
+      background-image: none !important;
+      box-shadow: none !important;
+      border: none !important;
     }
-    body.dola-bg-active #room-section > div,
+    body.dola-bg-active #room-section > div:not(#mics-grid),
     body.dola-bg-active #room-section .card,
     body.dola-bg-active #room-section .panel,
-    body.dola-bg-active #room-section .box {
-      background: rgba(12, 12, 26, 0.42) !important;
+    body.dola-bg-active #room-section .box,
+    body.dola-bg-active #chat-box {
+      background: rgba(10, 10, 22, 0.35) !important;
+      background-color: rgba(10, 10, 22, 0.35) !important;
       backdrop-filter: blur(2px);
       -webkit-backdrop-filter: blur(2px);
+    }
+    body.dola-bg-active #mics-grid {
+      background: transparent !important;
+      background-color: transparent !important;
     }
     #rnav-admin-btn {
       background: linear-gradient(90deg, #4527a0, #7b1fa2);
@@ -149,7 +158,6 @@
     return Object.assign({}, dirData || {}, rData || {});
   }
 
-  // Unified, bulletproof room creation handler
   window.executeDolaCreateRoom = async function(customName) {
     try {
       if (typeof userId === "undefined" || !userId) {
@@ -209,7 +217,6 @@
 
   window.createRoom = window.executeDolaCreateRoom;
 
-  // Intercept any click on "+ إنشاء غرفة" button directly so old broken handlers never block it
   document.addEventListener("click", function(e) {
     if (typeof activeRoomId !== "undefined" && activeRoomId) return;
     const btn = e.target.closest("button, div, span, a");
@@ -240,7 +247,6 @@
   function applyRoomBackground(bgVal) {
     const htmlEl = document.documentElement;
     const bodyEl = document.body;
-    const roomSec = document.getElementById("room-section");
 
     if (!bgVal) {
       htmlEl.classList.remove("dola-bg-active");
@@ -248,7 +254,6 @@
       htmlEl.style.removeProperty("--dola-room-bg");
       htmlEl.style.removeProperty("background");
       bodyEl.style.removeProperty("background");
-      if (roomSec) roomSec.style.removeProperty("background");
       return;
     }
 
@@ -269,10 +274,6 @@
     bodyEl.style.setProperty("background-size", "cover", "important");
     bodyEl.style.setProperty("background-position", "center", "important");
     bodyEl.style.setProperty("background-attachment", "fixed", "important");
-
-    if (roomSec) {
-      roomSec.style.setProperty("background", "transparent", "important");
-    }
   }
 
   function verifyRoomPasswordGate(rId, rObj) {
