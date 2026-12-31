@@ -1,4 +1,4 @@
-// Dola VoiceChat - Pro Gifts (Yula Balanced Strips, Persistent All-Mic Pill, Silent Clean Combo)
+// Dola VoiceChat - Pro Gifts (Yula Balanced Strips, Floating +Coins, Clean Chat Filter & Silent Combo)
 (function() {
   let seatHearts = {};
   let prevSeatOccupants = {};
@@ -10,6 +10,7 @@
   let activeComboMsgKey = null;
   let chatUpdateDebounceTimer = null;
   let lastSeenAnimStamp = "";
+  let chatFilterMode = "all"; // "all" or "chat"
 
   let liveCoins = null;
   let liveXp = null;
@@ -56,6 +57,59 @@
     .target-pill.all-pill.active {
       box-shadow: 0 0 12px #ffd700 !important;
       transform: scale(1.05);
+    }
+
+    /* Clean Chat Filter Bar (All vs Chat Only) */
+    #dola-chat-filter-bar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+    .chat-filter-pill {
+      background: rgba(20, 20, 38, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #bbb;
+      font-size: 11px;
+      font-weight: bold;
+      padding: 3px 10px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: 0.15s;
+      user-select: none;
+    }
+    .chat-filter-pill.active {
+      background: linear-gradient(90deg, #ff8f00, #ff0055);
+      border-color: #ffd700;
+      color: #fff;
+    }
+    #chat-box.only-chat .gift-log {
+      display: none !important;
+    }
+
+    /* Personal Floating +Coins Toast above Combo */
+    .personal-win-floater {
+      position: fixed;
+      left: 50%;
+      bottom: 185px;
+      transform: translateX(-50%) translateY(0) scale(0.85);
+      background: rgba(12, 28, 20, 0.85);
+      border: 1px solid #00e676;
+      color: #69f0ae;
+      font-size: 14px;
+      font-weight: bold;
+      padding: 4px 12px;
+      border-radius: 16px;
+      box-shadow: 0 4px 14px rgba(0, 230, 118, 0.35);
+      z-index: 2147483647 !important;
+      pointer-events: none;
+      white-space: nowrap;
+      opacity: 0;
+      transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.9s ease-out;
+    }
+    .personal-win-floater.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-48px) scale(1.08);
     }
 
     #dola-qty-bar {
@@ -188,6 +242,56 @@
     document.body.appendChild(comboWrap);
   }
   const comboBtn = document.getElementById("dola-pro-combo-circle");
+
+  function showPersonalWinFloater(winCoins, mult) {
+    const el = document.createElement("div");
+    el.className = "personal-win-floater";
+    const jitterX = Math.floor(Math.random() * 44) - 22;
+    el.style.left = `calc(50% + ${jitterX}px)`;
+    if (isGiftsDrawerCurrentlyOpen()) {
+      el.style.bottom = "395px";
+    }
+    el.innerText = `+${winCoins.toLocaleString()} 🪙 (${mult}x)`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add("show"));
+    setTimeout(() => {
+      el.style.opacity = "0";
+      setTimeout(() => el.remove(), 350);
+    }, 850);
+  }
+
+  function ensureChatFilterBar() {
+    const chatBox = document.getElementById("chat-box");
+    if (!chatBox || !chatBox.parentElement) return;
+    let bar = document.getElementById("dola-chat-filter-bar");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "dola-chat-filter-bar";
+      bar.innerHTML = `
+        <div class="chat-filter-pill active" id="cfilter-all" onclick="setDolaChatFilter('all')">الكل</div>
+        <div class="chat-filter-pill" id="cfilter-chat" onclick="setDolaChatFilter('chat')">💬 الدردشة فقط</div>
+      `;
+      chatBox.parentElement.insertBefore(bar, chatBox);
+    }
+    if (chatFilterMode === "chat") {
+      chatBox.classList.add("only-chat");
+    } else {
+      chatBox.classList.remove("only-chat");
+    }
+  }
+
+  window.setDolaChatFilter = function(mode) {
+    chatFilterMode = mode === "chat" ? "chat" : "all";
+    const allPill = document.getElementById("cfilter-all");
+    const chatPill = document.getElementById("cfilter-chat");
+    if (allPill) allPill.classList.toggle("active", chatFilterMode === "all");
+    if (chatPill) chatPill.classList.toggle("active", chatFilterMode === "chat");
+    const chatBox = document.getElementById("chat-box");
+    if (chatBox) {
+      chatBox.classList.toggle("only-chat", chatFilterMode === "chat");
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+  };
 
   function enqueueSync(taskFn) {
     pendingQueueCount++;
@@ -615,7 +719,7 @@
 
     const currentComboNum = comboCount;
     const msgKeyForThisChain = activeComboMsgKey;
-    const comboText = currentComboNum > 1 ? ` [كومبو x${currentComboNum} 🔥]` : "";
+    const comboText = currentComboNum > 1 ? ` (كومبو x${currentComboNum})` : "";
     const qtyLabel = currentQty > 1 ? ` ${currentQty}x` : "";
     const targetNames = targets.length > 1 ? `الجميع (${targets.length} على المايك)` : targets[0].uname;
     const chatLineText = `${icon} قام (${username}) بإهداء${qtyLabel} ${giftName} إلى (${targetNames})${comboText}`;
@@ -676,6 +780,7 @@
           giftsPool = Math.max(0, giftsPool - winCoins);
           liveCoins += winCoins;
           updateAllCoinsDisplays(liveCoins, liveXp);
+          showPersonalWinFloater(winCoins, effectiveStripMult);
         }
 
         let selfReceiverGain = 0;
@@ -711,7 +816,8 @@
 
         lastFirebaseSyncTime = Date.now();
 
-        if (winCoins > 0) {
+        // Only big strips (10x+) post to public room chat & global banner
+        if (winCoins > 0 && baseMult >= 10) {
           const winMsg = `🎰 كفووو! (${username}) شال شريط مضاعف ${effectiveStripMult}x من هدية${qtyLabel} ${giftName} وربح ${winCoins.toLocaleString()} كوينز!`;
           await fbPost(`rooms/${roomSnapshot}/chat`, { type: "gift", text: winMsg, time: Date.now() });
           if (effectiveStripMult >= 25 || winCoins >= 500) {
@@ -749,6 +855,7 @@
   }, true);
 
   setInterval(async () => {
+    ensureChatFilterBar();
     ensureQtyBar();
     updateQtyBarUI();
     ensureAllTargetPill();
