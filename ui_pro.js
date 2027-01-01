@@ -1,4 +1,4 @@
-// Dola VoiceChat - Full-Screen Tab Views, VIP & Exclusive ID Frames, Smart Photo Cache & Mini Speaker Profile Card (v15)
+// Dola VoiceChat - Full-Screen Tab Views, VIP & Exclusive ID Frames, Smart Photo Cache & Unified Speaker Profile Card (v16)
 (function() {
   let currentLobbyTab = "rooms";
   let myProfilePhoto = "";
@@ -19,7 +19,6 @@
     '</svg>'
   );
 
-  // Persistent Photo Cache Helpers (saves mobile internet data)
   function loadPhotoFromStorage(uid) {
     if (!uid) return "";
     if (userPhotosCache[uid]) return userPhotosCache[uid];
@@ -37,7 +36,6 @@
     if (!uid || !dataUrl) return;
     userPhotosCache[uid] = dataUrl;
     try {
-      // Keep storage lean (max ~15 cached avatars)
       const pKeys = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
@@ -222,7 +220,6 @@
       font-weight: bold;
     }
 
-    /* Framed ID Badge Container */
     .pro-id-frame-wrap {
       position: relative;
       width: 246px;
@@ -790,13 +787,13 @@
   window.openSpeakerMiniProfile = async function(seatNum, occ) {
     if (!occ || !occ.uid) return;
     const tUid = String(occ.uid);
+    const isSelf = (typeof userId !== "undefined" && tUid === String(userId));
     const tName = occ.uname || occ.name || tUid;
-    const cachedPhoto = occ.photoUrl || loadPhotoFromStorage(tUid) || DEFAULT_AVATAR_SVG;
+    const cachedPhoto = (isSelf && myProfilePhoto) ? myProfilePhoto : (occ.photoUrl || loadPhotoFromStorage(tUid) || DEFAULT_AVATAR_SVG);
     const seatDiv = document.querySelectorAll("#mics-grid .mic-seat")[seatNum - 1];
     const heartEl = seatDiv ? seatDiv.querySelector(".heart-counter-badge") : null;
     const heartsTxt = heartEl ? heartEl.innerText.trim() : "0 ❤️";
 
-    // Check current user's room moderation permissions
     let canManage = false;
     let ownerMode = false;
     let roomObj = null;
@@ -815,11 +812,10 @@
           (roomObj.owner && myNameClean && String(roomObj.owner).trim().toLowerCase() === myNameClean) ||
           (typeof activeRoomOwner !== "undefined" && myNameClean && String(activeRoomOwner).trim().toLowerCase() === myNameClean);
         const isMod = ownerMode || !!(roomObj.mods && roomObj.mods[myUidStr]);
-        canManage = isMod && (tUid !== myUidStr);
+        canManage = isMod && !isSelf;
       }
     } catch (e) {}
 
-    // Fetch latest user meta (level, vip, custom frame) with short memory cache
     let uInfo = userMetaCache[tUid];
     if (!uInfo || (Date.now() - (uInfo._ts || 0) > 15000)) {
       try {
@@ -833,26 +829,32 @@
     }
 
     const finalPhoto = (uInfo && uInfo.photoUrl) ? uInfo.photoUrl : cachedPhoto;
-    const xpVal = uInfo ? Number(uInfo.xp || 0) : 0;
+    const xpVal = isSelf ? Number(currentXP || 0) : (uInfo ? Number(uInfo.xp || 0) : 0);
     const lvlInfo = (typeof getLevelInfo === "function") ? getLevelInfo(xpVal) : { lvl: 1 };
-    const rawVip = uInfo ? Number(uInfo.vip ?? uInfo.vipLevel ?? occ.vip ?? 0) : Number(occ.vip ?? 0);
+    const rawVip = isSelf ? myCurrentVip : (uInfo ? Number(uInfo.vip ?? uInfo.vipLevel ?? occ.vip ?? 0) : Number(occ.vip ?? 0));
     const rawExp = uInfo ? Number(uInfo.vipExpire ?? uInfo.vipExpiry ?? 0) : 0;
     const activeVip = (rawVip > 0 && (!rawExp || Date.now() <= rawExp)) ? rawVip : 0;
-    const customFrame = (uInfo && typeof uInfo.customIdFrame === "string") ? uInfo.customIdFrame.trim() : "";
+    const customFrame = isSelf ? myCustomIdFrame : ((uInfo && typeof uInfo.customIdFrame === "string") ? uInfo.customIdFrame.trim() : "");
 
     const targetIsSuper = (String(tName).trim().toLowerCase() === "hamooda" || tUid === "111111");
     const targetIsOwner = targetIsSuper || (roomObj && String(roomObj.ownerId) === tUid) ||
       (roomObj && roomObj.owner && String(roomObj.owner).trim().toLowerCase() === String(tName).trim().toLowerCase());
     const targetIsMod = !!(roomObj && roomObj.mods && roomObj.mods[tUid]);
 
-    let adminControlsHtml = "";
-    if (canManage && !targetIsOwner) {
+    let bottomActionHtml = "";
+    if (isSelf) {
+      bottomActionHtml = `
+        <div class="mini-admin-box">
+          <button class="mini-adm-btn red" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open'); triggerRoomLeaveSeat();">⬇️ النزول من الكرسي</button>
+        </div>
+      `;
+    } else if (canManage && !targetIsOwner) {
       const modBtn = ownerMode
         ? (targetIsMod
             ? `<button class="mini-adm-btn red" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open'); if(window.raRemoveModerator) raRemoveModerator('${tUid}')">❌ سحب الإشراف من الغرفة</button>`
             : `<button class="mini-adm-btn gold" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open'); if(window.raAddModerator) raAddModerator('${tUid}', '${tName.replace(/'/g, "")}')">⭐ تعيين مشرف بالغرفة</button>`)
         : "";
-      adminControlsHtml = `
+      bottomActionHtml = `
         <div class="mini-admin-box">
           ${modBtn}
           <button class="mini-adm-btn" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open'); if(window.raKickFromSeat) raKickFromSeat(${seatNum})">⬇ إنزال من الكرسي</button>
@@ -877,8 +879,8 @@
           <div class="mini-stat-pill">الكرسي #${seatNum}</div>
           <div class="mini-stat-pill">${heartsTxt}</div>
         </div>
-        <button class="mini-gift-btn" onclick="sendGiftToMiniTarget('${tUid}')">🎁 أرسل هدية له</button>
-        ${adminControlsHtml}
+        <button class="mini-gift-btn" onclick="sendGiftToMiniTarget('${tUid}')">🎁 ${isSelf ? "أرسل هدية لنفسي" : "أرسل هدية له"}</button>
+        ${bottomActionHtml}
       </div>
     `;
     miniProfileModal.classList.add("open");
@@ -1065,12 +1067,12 @@
     decorateChairsWithOccupants();
   };
 
-  // Intercept occupied chair clicks to open Mini Speaker Profile Card for everyone
+  // Open Mini Profile Card for ANY occupied seat (including self)
   const origClickSeat = window.clickSeat;
   window.clickSeat = async function(seatNum) {
     if (typeof activeRoomId !== "undefined" && activeRoomId) {
       const occ = (typeof seatsData === "object" && seatsData) ? seatsData["seat_" + seatNum] : null;
-      if (occ && occ.uid && String(occ.uid) !== String(userId)) {
+      if (occ && occ.uid) {
         window.openSpeakerMiniProfile(seatNum, occ);
         return;
       }
@@ -1248,7 +1250,6 @@
 
       document.body.classList.add("dola-pro-ui");
 
-      // Refresh own profile meta every 15s (uses persistent storage cache for photo)
       if (Date.now() - lastPhotoFetchTime > 15000) {
         lastPhotoFetchTime = Date.now();
         syncMyProfileData();
