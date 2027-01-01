@@ -1,27 +1,12 @@
-// Dola VoiceChat - Games Module (Crash, Mines, Plinko + Custom Pen Bet Input v2)
+// Dola VoiceChat - Games Module (Crash, Mines, Plinko + Keyboard-Safe Custom Bet Modal v3)
 (function(){
-  const ADMIN_PIN = "9704";
   let gameWinRate = 75;
   let gamesEnabled = true;
   let activeNewGame = "crash";
   let gBet = 10;
 
-  // Crash state
-  let crashRunning = false;
-  let crashMult = 1.00;
-  let crashPoint = 1.00;
-  let crashInterval = null;
-  let crashBetPlaced = 0;
-
-  // Mines state
-  let minesRunning = false;
-  let minesBombsCount = 3;
-  let minesGrid = [];
-  let minesRevealed = [];
-  let minesMult = 1.00;
-  let minesBetPlaced = 0;
-
-  // Plinko state
+  let crashRunning = false, crashMult = 1.00, crashPoint = 1.00, crashInterval = null, crashBetPlaced = 0;
+  let minesRunning = false, minesBombsCount = 3, minesGrid = [], minesRevealed = [], minesMult = 1.00, minesBetPlaced = 0;
   let plinkoDropping = false;
 
   const style = document.createElement("style");
@@ -43,10 +28,56 @@
     '.mine-cell.bomb{background:#4a1515;border-color:#ff5252}'+
     '.plinko-slots{display:flex;gap:3px;width:100%;justify-content:center;margin-top:8px}'+
     '.plinko-slot{flex:1;padding:5px 2px;border-radius:6px;font-size:10px;font-weight:bold;color:#fff;text-align:center}'+
-    '.admin-lock-btn{background:none;border:none;color:#666;font-size:14px;cursor:pointer;padding:2px 6px}'+
-    '#admin-panel-box{display:none;background:#18182c;border:2px solid #ffd700;border-radius:14px;padding:12px;margin-bottom:10px;text-align:right}'+
-    '#games-maintenance-overlay{display:none;background:#1c1426;border:1.5px solid #ff5252;border-radius:14px;padding:24px 14px;text-align:center;margin:8px 0}';
+    '#games-maintenance-overlay{display:none;background:#1c1426;border:1.5px solid #ff5252;border-radius:14px;padding:24px 14px;text-align:center;margin:8px 0}'+
+    '#ng-custom-bet-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:2147483647;align-items:center;justify-content:center;padding:16px;direction:rtl}'+
+    '#ng-custom-bet-modal.open{display:flex}'+
+    '.ng-cb-box{width:100%;max-width:300px;background:#181832;border:1.5px solid #ffd700;border-radius:16px;padding:16px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,0.95)}'+
+    '.ng-cb-inp{width:100%;box-sizing:border-box;background:#0e0e1e;border:1.5px solid #ffd700;color:#fff;padding:10px;border-radius:11px;font-size:16px;font-weight:bold;text-align:center;margin:10px 0;outline:none}';
   document.head.appendChild(style);
+
+  const customBetModal = document.createElement("div");
+  customBetModal.id = "ng-custom-bet-modal";
+  customBetModal.innerHTML =
+    '<div class="ng-cb-box">'+
+      '<div style="font-size:15px;font-weight:bold;color:#ffd700;">✏️ تحديد مبلغ الرهان</div>'+
+      '<div style="font-size:11px;color:#bbb;margin-top:3px;">اكتب المبلغ الذي تريد المراهنة به:</div>'+
+      '<input type="number" inputmode="numeric" id="ng-cb-input" class="ng-cb-inp" placeholder="مثال: 25">'+
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'+
+        '<button type="button" class="play-btn" style="margin:0;padding:8px;" onclick="submitCustomNewBetModal()">✅ اعتماد</button>'+
+        '<button type="button" class="play-btn" style="margin:0;padding:8px;background:#d32f2f;" onclick="closeCustomNewBetModal()">إلغاء</button>'+
+      '</div>'+
+    '</div>';
+  document.body.appendChild(customBetModal);
+
+  window.closeCustomNewBetModal = function(){
+    const inp = document.getElementById("ng-cb-input");
+    if(inp) inp.blur();
+    if(document.activeElement) document.activeElement.blur();
+    setTimeout(()=>{ customBetModal.classList.remove("open"); }, 40);
+  };
+
+  window.promptCustomNewBet = function(){
+    if(crashRunning || minesRunning || plinkoDropping) return;
+    const inp = document.getElementById("ng-cb-input");
+    if(inp) inp.value = String(gBet);
+    customBetModal.classList.add("open");
+    setTimeout(()=>{ if(inp){ inp.focus(); inp.select(); } }, 70);
+  };
+
+  window.submitCustomNewBetModal = function(){
+    const inp = document.getElementById("ng-cb-input");
+    const val = Math.floor(Number(inp ? inp.value : 0));
+    if(!val || isNaN(val) || val < 1){
+      alert("⚠️ يرجى كتابة رقم صحيح أكبر من 0!");
+      return;
+    }
+    if(typeof currentCoins === "number" && val > currentCoins){
+      alert("❌ مبلغ الرهان أكبر من رصيدك الحالي (" + currentCoins.toLocaleString() + " 🪙)!");
+      return;
+    }
+    window.closeCustomNewBetModal();
+    window.selectNewBet(val);
+  };
 
   async function syncIndependentGamesPool(poolDelta, profitDelta, payoutDelta) {
     try {
@@ -69,21 +100,14 @@
   }
 
   async function syncGamesSettings() {
+    if(window.isPlayingGame) return;
     try {
       if (typeof fbGet === "function") {
         const adm = (await fbGet("admin")) || {};
         gamesEnabled = adm.gamesEnabled !== false;
         applyGamesMaintenanceUI();
         const rate = typeof adm.gamesRtp === "number" ? adm.gamesRtp : (typeof adm.rtp === "number" ? adm.rtp : 75);
-        if (rate >= 10 && rate <= 120) {
-          gameWinRate = rate;
-          const slider = document.getElementById("admin-rtp-slider");
-          const valLabel = document.getElementById("admin-rtp-val");
-          const edgeLabel = document.getElementById("admin-edge-val");
-          if (slider) slider.value = Math.min(95, rate);
-          if (valLabel) valLabel.innerText = rate + "%";
-          if (edgeLabel) edgeLabel.innerText = Math.max(5, 100 - rate) + "%";
-        }
+        if (rate >= 10 && rate <= 120) gameWinRate = rate;
       }
     } catch (e) {}
   }
@@ -91,23 +115,13 @@
   function initNewGamesUI(){
     const modal = document.getElementById("games-modal");
     if(!modal) return;
+    const fmtBal = (typeof currentCoins !== "undefined") ? Math.floor(currentCoins).toLocaleString() : "0";
     modal.innerHTML =
       '<div class="modal-header">'+
         '<div style="display:flex;align-items:center;gap:6px;">'+
-          '<span style="font-weight:bold;color:#ffd700;font-size:13px;">🎮 صالة الألعاب (رصيدك: <span id="modal-coins">'+(typeof currentCoins!=="undefined"?currentCoins:0)+'</span> 🪙)</span>'+
-          '<button class="admin-lock-btn" onclick="openAdminControlPrompt()" title="إدارة الألعاب">🔒</button>'+
+          '<span style="font-weight:bold;color:#ffd700;font-size:13px;">🎮 صالة الألعاب (رصيدك: <span id="modal-coins">'+fmtBal+'</span> 🪙)</span>'+
         '</div>'+
         '<button onclick="toggleGamesModal(false)" style="background:#d32f2f;color:#fff;border:none;border-radius:10px;padding:4px 10px;cursor:pointer;font-size:11px;">إغلاق ✖</button>'+
-      '</div>'+
-      '<div id="admin-panel-box">'+
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">'+
-          '<span style="color:#ffd700;font-weight:bold;font-size:12px;">⚙️ تحكم الألعاب المستقل (Games RTP)</span>'+
-          '<button onclick="document.getElementById(\'admin-panel-box\').style.display=\'none\'" style="background:#444;color:#fff;border:none;border-radius:6px;padding:2px 8px;font-size:10px;cursor:pointer;">إخفاء</button>'+
-        '</div>'+
-        '<div style="font-size:11px;color:#ccc;margin-bottom:4px;">نسبة حظ الألعاب: <b id="admin-rtp-val" style="color:#00e676;">'+gameWinRate+'%</b> (ربح النظام: <span id="admin-edge-val">'+Math.max(5, 100-gameWinRate)+'%</span>)</div>'+
-        '<input type="range" id="admin-rtp-slider" min="10" max="95" value="'+Math.min(95, gameWinRate)+'" style="width:100%;margin-bottom:8px;" oninput="previewAdminRTP(this.value)">'+
-        '<button onclick="saveAdminRTP()" style="width:100%;background:#00c853;color:#000;font-weight:bold;border:none;padding:6px;border-radius:8px;font-size:12px;cursor:pointer;margin-bottom:8px;">💾 حفظ نسبة الألعاب للجميع</button>'+
-        '<div id="admin-pool-stats" style="font-size:11px;color:#ffd700;background:#10101e;padding:6px;border-radius:8px;text-align:center;">جاري جلب أرباح صالة الألعاب...</div>'+
       '</div>'+
       '<div id="games-maintenance-overlay">'+
         '<div style="font-size:32px;margin-bottom:8px;">🛠️</div>'+
@@ -198,23 +212,6 @@
     document.getElementById("plinko-btn").innerText = "⚪ إسقاط كرة (" + fmt + " 🪙)";
   };
 
-  window.promptCustomNewBet = function(){
-    if(crashRunning || minesRunning || plinkoDropping) return;
-    const raw = prompt("✏️ اكتب مبلغ الرهان الذي تريده بالكوينز:", String(gBet));
-    if(raw === null) return;
-    const val = Math.floor(Number(raw.trim()));
-    if(!val || isNaN(val) || val < 1){
-      alert("⚠️ يرجى كتابة رقم صحيح أكبر من 0!");
-      return;
-    }
-    if(typeof currentCoins === "number" && val > currentCoins){
-      alert("❌ مبلغ الرهان أكبر من رصيدك الحالي (" + currentCoins.toLocaleString() + " 🪙)!");
-      return;
-    }
-    window.selectNewBet(val);
-  };
-
-  // --- CRASH GAME LOGIC ---
   function computeCrashPoint(){
     const factor = Math.min(1.1, gameWinRate / 100);
     const r = Math.random();
@@ -233,8 +230,8 @@
       crashBetPlaced = gBet;
       let newBal = currentCoins - crashBetPlaced;
       updateCoinsUI(newBal);
-      await fbSet("users/"+userId+"/coins", newBal);
-      await syncIndependentGamesPool(Math.floor(crashBetPlaced*0.8), Math.floor(crashBetPlaced*0.2), 0);
+      fbSet("users/"+userId+"/coins", newBal).catch(()=>{});
+      syncIndependentGamesPool(Math.floor(crashBetPlaced*0.8), Math.floor(crashBetPlaced*0.2), 0);
 
       crashMult = 1.00;
       crashPoint = computeCrashPoint();
@@ -253,7 +250,7 @@
       btn.innerText = "💰 سحب (" + crashBetPlaced.toLocaleString() + " 🪙)";
 
       let step = 0;
-      crashInterval = setInterval(async ()=>{
+      crashInterval = setInterval(()=>{
         step++;
         const inc = crashMult < 1.5 ? 0.02 : (crashMult < 3 ? 0.04 : 0.08);
         crashMult = parseFloat((crashMult + inc).toFixed(2));
@@ -276,7 +273,7 @@
           btn.style.color = "#fff";
           btn.innerText = "🚀 ابدأ الرهان (" + gBet.toLocaleString() + " 🪙)";
         }
-      }, 160);
+      }, 130);
     } else {
       clearInterval(crashInterval);
       crashRunning = false;
@@ -303,7 +300,6 @@
     }
   };
 
-  // --- MINES GAME LOGIC ---
   function renderEmptyMinesBoard(){
     const board = document.getElementById("mines-board");
     if(!board) return;
@@ -329,8 +325,8 @@
       minesBombsCount = parseInt(document.getElementById("mines-bombs-select").value) || 3;
       let newBal = currentCoins - minesBetPlaced;
       updateCoinsUI(newBal);
-      await fbSet("users/"+userId+"/coins", newBal);
-      await syncIndependentGamesPool(Math.floor(minesBetPlaced*0.8), Math.floor(minesBetPlaced*0.2), 0);
+      fbSet("users/"+userId+"/coins", newBal).catch(()=>{});
+      syncIndependentGamesPool(Math.floor(minesBetPlaced*0.8), Math.floor(minesBetPlaced*0.2), 0);
 
       minesGrid = Array(25).fill("gem");
       let placed = 0;
@@ -412,7 +408,6 @@
     }
   }
 
-  // --- PLINKO GAME LOGIC ---
   function drawPlinkoBoard(ballX, ballY){
     const canvas = document.getElementById("plinko-canvas");
     if(!canvas) return;
@@ -443,8 +438,8 @@
     const bet = gBet;
     let newBal = currentCoins - bet;
     updateCoinsUI(newBal);
-    await fbSet("users/"+userId+"/coins", newBal);
-    await syncIndependentGamesPool(Math.floor(bet*0.8), Math.floor(bet*0.2), 0);
+    fbSet("users/"+userId+"/coins", newBal).catch(()=>{});
+    syncIndependentGamesPool(Math.floor(bet*0.8), Math.floor(bet*0.2), 0);
 
     const status = document.getElementById("plinko-status");
     status.innerText = "الكرة تسقط...";
@@ -492,59 +487,7 @@
     }, 65);
   };
 
-  window.openAdminControlPrompt = function(){
-    const pin = prompt("🔐 أدخل رمز الإدارة السري:");
-    if(pin === ADMIN_PIN) showAdminPanel();
-    else if(pin !== null) alert("❌ الرمز السري غير صحيح!");
-  };
-
-  async function showAdminPanel(){
-    const modal = document.getElementById("games-modal");
-    if(modal && modal.style.display !== "block" && typeof toggleGamesModal === "function") toggleGamesModal(true);
-    const box = document.getElementById("admin-panel-box");
-    if(box) box.style.display = "block";
-    await syncGamesSettings();
-    try{
-      const adm = (await fbGet("admin")) || {};
-      const statsEl = document.getElementById("admin-pool-stats");
-      if(statsEl){
-        const gProfit = typeof adm.gamesProfit === "number" ? adm.gamesProfit : 0;
-        const gPool = typeof adm.gamesPool === "number" ? adm.gamesPool : 5000;
-        statsEl.innerHTML = '💰 أرباح الألعاب: <b>' + gProfit.toLocaleString() + ' 🪙</b> | 🏆 صندوق الألعاب: <b>' + gPool.toLocaleString() + ' 🪙</b>';
-      }
-    }catch(e){}
-  }
-
-  window.previewAdminRTP = function(val){
-    document.getElementById("admin-rtp-val").innerText = val + "%";
-    document.getElementById("admin-edge-val").innerText = (100 - val) + "%";
-  };
-
-  window.saveAdminRTP = async function(){
-    const val = parseInt(document.getElementById("admin-rtp-slider").value);
-    gameWinRate = val;
-    await fbSet("admin/gamesRtp", val);
-    if(typeof showToast === "function") showToast("✅ تم تحديث نسبة حظ الألعاب إلى " + val + "% للجميع!");
-  };
-
-  function hookSecretChatCommand(){
-    if(typeof window.sendChat === "function" && !window._adminChatHooked){
-      window._adminChatHooked = true;
-      const origSendChat = window.sendChat;
-      window.sendChat = async function(){
-        const input = document.getElementById("chat-input");
-        if(input && input.value.trim() === "/admin" + ADMIN_PIN){
-          input.value = "";
-          await showAdminPanel();
-          return;
-        }
-        return origSendChat.apply(this, arguments);
-      };
-    }
-  }
-
   initNewGamesUI();
   syncGamesSettings();
-  hookSecretChatCommand();
-  setInterval(syncGamesSettings, 8000);
+  setInterval(syncGamesSettings, 10000);
 })();
