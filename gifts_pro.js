@@ -1,4 +1,4 @@
-// Dola VoiceChat - Pro Gifts + 4 Tabs + Custom Video Gifts Stage + Agency Tracker (v19)
+// Dola VoiceChat - Pro Gifts + 4 Tabs + Glass Floating Video Stage + Agency Tracker (v20)
 (function() {
   let seatHearts = {}, prevSeatOccupants = {}, sendAllMode = false, giftQty = 1;
   let comboCount = 0, comboTimer = null, lastComboPayload = null, activeComboMsgKey = null;
@@ -31,12 +31,10 @@
     .personal-win-floater{position:fixed;left:50%;bottom:185px;transform:translateX(-50%) translateY(0) scale(0.85);background:rgba(12,28,20,0.85);border:1px solid #00e676;color:#69f0ae;font-size:14px;font-weight:bold;padding:4px 12px;border-radius:16px;box-shadow:0 4px 14px rgba(0,230,118,0.35);z-index:2147483647!important;pointer-events:none;white-space:nowrap;opacity:0;transition:transform 0.9s ease,opacity 0.9s ease}
     .personal-win-floater.show{opacity:1;transform:translateX(-50%) translateY(-48px) scale(1.08)}
 
-    /* 4 Gift Category Tabs */
     #dola-gift-cat-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:5px 0}
     .gcat-tab-btn{background:#181830;border:1px solid #353560;color:#bbb;font-size:11px;font-weight:bold;padding:5px 2px;border-radius:9px;text-align:center;cursor:pointer;user-select:none}
     .gcat-tab-btn.active{background:linear-gradient(90deg,#ffd700,#ff8f00);border-color:#fff;color:#000}
 
-    /* Custom Video Gifts Grid */
     #dola-custom-vgifts-grid{display:none;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px;max-height:145px;overflow-y:auto}
     #dola-custom-vgifts-grid.active{display:grid}
     .vgift-card{background:#191934;border:1px solid #3e3e6e;border-radius:11px;padding:6px 4px;text-align:center;cursor:pointer;position:relative;user-select:none}
@@ -51,13 +49,15 @@
     .qty-pill-btn{flex:1;padding:5px 4px;border-radius:8px;border:1px solid #3c3c66;background:#1e1e38;color:#ccc;font-size:12px;font-weight:bold;text-align:center;cursor:pointer;user-select:none}
     .qty-pill-btn.active{background:linear-gradient(90deg,#ff8f00,#ff0055);border-color:#ffd700;color:#fff}
 
-    /* Floating Stage Card for Custom Video Gifts (Elevated to 43% for balanced visual framing) */
-    #dola-video-gift-stage{display:none;position:fixed;top:43%;left:50%;transform:translate(-50%,-50%);width:92vw;max-width:410px;background:#0c0c1c;border:2px solid #ffd700;border-radius:18px;box-shadow:0 0 28px rgba(255,215,0,0.75),0 0 50px rgba(255,0,85,0.45);z-index:2147483630;overflow:hidden;animation:stageGlowPulse 1.4s infinite alternate}
+    /* Full-Bleed Edge-to-Edge Video Stage with Transparent Glass Overlay */
+    #dola-video-gift-stage{display:none;position:fixed;top:43%;left:50%;transform:translate(-50%,-50%);width:92vw;max-width:410px;background:#000;border:2px solid #ffd700;border-radius:18px;box-shadow:0 0 28px rgba(255,215,0,0.75),0 0 50px rgba(255,0,85,0.45);z-index:2147483630;overflow:hidden;animation:stageGlowPulse 1.4s infinite alternate}
     #dola-video-gift-stage.open{display:block}
     @keyframes stageGlowPulse{from{box-shadow:0 0 18px rgba(255,215,0,0.65)}to{box-shadow:0 0 34px rgba(255,215,0,0.98),0 0 16px #ff0055}}
-    .vstage-topbar{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(90deg,rgba(45,25,0,0.95),rgba(70,10,35,0.95));padding:6px 10px;border-bottom:1px solid rgba(255,215,0,0.4);direction:rtl}
-    .vstage-close-btn{background:#d32f2f;color:#fff;border:none;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:bold;cursor:pointer}
-    #dola-stage-video-el{width:100%;max-height:44vh;object-fit:contain;background:#000;display:block}
+    .vstage-topbar{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(180deg,rgba(0,0,0,0.65) 0%,rgba(0,0,0,0) 100%);padding:7px 9px;direction:rtl;pointer-events:none}
+    .vstage-caption-pill{background:rgba(15,15,28,0.42);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);border:1px solid rgba(255,215,0,0.32);border-radius:12px;padding:2px 9px;font-size:10.5px;font-weight:bold;color:#ffd700;text-shadow:0 1px 4px rgba(0,0,0,0.95);max-width:78%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .vstage-close-btn{pointer-events:auto;background:rgba(20,20,35,0.52);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;border:1px solid rgba(255,255,255,0.28);border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;cursor:pointer;padding:0;box-shadow:0 2px 6px rgba(0,0,0,0.6)}
+    .vstage-close-btn:active{transform:scale(0.9);background:rgba(211,47,47,0.85)}
+    #dola-stage-video-el{width:100%;max-height:46vh;object-fit:contain;background:#000;display:block}
 
     #dola-combo-wrap{position:fixed!important;bottom:85px!important;left:50%!important;transform:translate3d(-50%,0,0)!important;display:none;flex-direction:column;align-items:center;gap:6px;z-index:2147483645!important;transition:transform 0.22s ease-out!important}
     #dola-combo-wrap.above-drawer{transform:translate3d(-50%,-255px,0)!important}
@@ -80,8 +80,8 @@
   videoStage.id = "dola-video-gift-stage";
   videoStage.innerHTML = `
     <div class="vstage-topbar">
-      <span id="vstage-caption" style="font-size:11px;font-weight:bold;color:#ffd700;">🎬 هدية مميزة</span>
-      <button type="button" class="vstage-close-btn" onclick="closeVideoGiftStage()">✖ إغلاق</button>
+      <span id="vstage-caption" class="vstage-caption-pill">🎬 هدية مميزة</span>
+      <button type="button" class="vstage-close-btn" onclick="closeVideoGiftStage()" title="إغلاق">✖</button>
     </div>
     <video id="dola-stage-video-el" playsinline webkit-playsinline></video>
   `;
@@ -109,7 +109,6 @@
     });
   };
 
-  // Extract thumbnail frame at 0.6s so first frame is never black
   function resolveGiftThumbnail(g) {
     if (g.thumbUrl) return g.thumbUrl;
     if (thumbCache[g.id]) return thumbCache[g.id];
@@ -357,7 +356,6 @@
     if (g.category === "level" && myLvl <= (g.reqValue - 1)) {
       return alert(`⭐ هذه الهدية تفتح عند الوصول إلى المستوى ${g.reqValue}!`);
     }
-    // Video gifts always send 1x with no combo
     window.executeDolaProGift(g.name, "🎬", Number(g.price || 0), false, 1, g);
   };
 
