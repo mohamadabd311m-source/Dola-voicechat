@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Admin & Stuck Seats Cleaner (v29)
+// Dola VoiceChat - Room Admin, Pre-Entry Password Gate, Trend #1 Highlight & Stuck Seats Cleaner (v30)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null, globalAgencyDefaults = { target: 100000, percent: 5 }, lastCheckedRoomMeta = "", isCreatingRoom = false;
@@ -23,7 +23,9 @@
     #dola-room-target-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:12px;background:rgba(20,18,42,0.82);border:1px solid rgba(255,215,0,0.65);color:#ffd700;font-size:10.5px;font-weight:bold;cursor:pointer;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.45);backdrop-filter:blur(3px)}
     #dola-room-target-pill.agency-pill{background:linear-gradient(90deg,rgba(175,105,0,0.88),rgba(155,0,58,0.88));border-color:#ffe082;color:#fff}
     #dola-room-target-pill:active{transform:scale(0.95)}
+    .room-card.trend-top-card{border:2px solid #ff512f!important;background:linear-gradient(110deg,#2e162b,#1e1838,#331e10)!important;box-shadow:0 4px 18px rgba(255,81,47,0.32)!important}
     .room-card.agency-card{border:1.5px solid #ffd700!important;background:linear-gradient(90deg,#221a38,#191932)!important;box-shadow:0 4px 14px rgba(255,215,0,0.18)!important}
+    .trend-lobby-tag{display:inline-block;background:linear-gradient(90deg,#ff512f,#dd2476);color:#fff;font-size:10px;font-weight:bold;padding:1px 7px;border-radius:8px;margin-right:5px;vertical-align:middle}
     .agency-lobby-tag{display:inline-block;background:linear-gradient(90deg,#ffd700,#ff8f00);color:#000;font-size:10px;font-weight:bold;padding:1px 7px;border-radius:8px;margin-right:5px;vertical-align:middle}
     #dola-target-details-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.84);z-index:2147483647;align-items:center;justify-content:center;padding:16px;direction:rtl}
     #dola-target-details-modal.open{display:flex}
@@ -46,7 +48,7 @@
     .ra-btn.cyan{border-color:#00e5ff;color:#84ffff;background:#102a36}
     .ra-bg-row{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
     .ra-bg-chip{flex:0 0 auto;padding:7px 10px;border-radius:10px;border:1px solid #555;color:#fff;font-size:11px;font-weight:bold;cursor:pointer;white-space:nowrap}
-    #dola-seat-action-modal,#dola-room-pass-modal,#dola-create-room-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:2147483647;align-items:center;justify-content:center;padding:16px;direction:rtl}
+    #dola-seat-action-modal,#dola-room-pass-modal,#dola-create-room-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:2147483647;align-items:center;justify-content:center;padding:16px;direction:rtl}
     #dola-seat-action-modal.open,#dola-room-pass-modal.open,#dola-create-room-modal.open{display:flex}
     .sa-popup-box,.rp-box{width:100%;max-width:320px;background:#181830;border:1.5px solid #ffd700;border-radius:16px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,0.95)}
     .rp-input{width:100%;box-sizing:border-box;background:#101020;border:1.5px solid #4e4e80;color:#fff;padding:11px;border-radius:12px;font-size:15px;text-align:center;margin:10px 0;outline:none}
@@ -119,6 +121,54 @@
     return (!rData && !dirData) ? null : Object.assign({}, dirData || {}, rData || {});
   }
 
+  // Intercept enterRoom BEFORE connecting Zego audio or showing room screen if room has a password!
+  let pendingLockedRoomArgs = null;
+  const origEnterRoom = window.enterRoom;
+  window.enterRoom = async function(roomId, roomName, roomOwner) {
+    const rObj = await getMergedRoomData(roomId);
+    if (rObj && rObj.kicked && rObj.kicked[userId] && !isRoomOwner(rObj) && (Date.now() - Number(rObj.kicked[userId] || 0) < 300000)) {
+      alert("🚫 تم طردك من هذه الغرفة مؤقتاً بواسطة الإدارة!");
+      return;
+    }
+    if (rObj && rObj.password && !isRoomModerator(rObj) && sessionStorage.getItem("dola_rpass_" + roomId) !== String(rObj.password)) {
+      pendingLockedRoomArgs = { roomId, roomName, roomOwner, expectedPass: String(rObj.password) };
+      passModal.innerHTML = `<div class="rp-box" style="text-align:center;"><div style="font-size:28px;margin-bottom:6px;">🔐</div><div style="font-size:15px;font-weight:bold;color:#ffd700;">هذه الغرفة محمية بكلمة سر</div><div style="font-size:12px;color:#bbb;margin-top:4px;">أدخل رمز الدخول للانضمام إلى (${rObj.name || roomName || "الغرفة"})</div><input type="password" id="rp-entry-inp" class="rp-input" placeholder="••••"><div id="rp-entry-err" style="color:#ff5252;font-size:11px;margin-bottom:6px;display:none;">❌ كلمة السر غير صحيحة!</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;"><button type="button" class="ra-btn green" onclick="submitPreEntryPassword()">✅ دخول</button><button type="button" class="ra-btn red" onclick="closePreEntryPassword()">إلغاء</button></div></div>`;
+      passModal.classList.add("open");
+      setTimeout(() => { const inp = document.getElementById("rp-entry-inp"); if (inp) inp.focus(); }, 70);
+      return;
+    }
+    if (typeof origEnterRoom === "function") {
+      return origEnterRoom.apply(this, arguments);
+    }
+  };
+
+  window.closePreEntryPassword = function() {
+    const inp = document.getElementById("rp-entry-inp");
+    if (inp) inp.blur();
+    if (document.activeElement) document.activeElement.blur();
+    passModal.classList.remove("open");
+    pendingLockedRoomArgs = null;
+  };
+
+  window.submitPreEntryPassword = async function() {
+    if (!pendingLockedRoomArgs) { passModal.classList.remove("open"); return; }
+    const inp = document.getElementById("rp-entry-inp");
+    const err = document.getElementById("rp-entry-err");
+    const entered = inp ? inp.value.trim() : "";
+    if (entered !== pendingLockedRoomArgs.expectedPass) {
+      if (err) err.style.display = "block";
+      if (inp) { inp.value = ""; inp.focus(); }
+      return;
+    }
+    const args = pendingLockedRoomArgs;
+    sessionStorage.setItem("dola_rpass_" + args.roomId, entered);
+    window.closePreEntryPassword();
+    if (typeof showToast === "function") showToast("🔓 تم التحقق من الرمز!");
+    if (typeof origEnterRoom === "function") {
+      await origEnterRoom(args.roomId, args.roomName, args.roomOwner);
+    }
+  };
+
   function computeRoomTargetProgress(rObj) {
     const isAgency = !!(rObj && rObj.isAgency === true);
     const target = Number((rObj && rObj.customTarget) || (isAgency ? globalAgencyDefaults.target : 10000));
@@ -130,7 +180,7 @@
   }
 
   function renderRoomTargetHeaderPill(rObj) {
-    const roomHeader = document.querySelector(".room-header"), micsGrid = document.getElementById("mics-grid");
+    const roomHeader = document.querySelector(".room-top-nav"), micsGrid = document.getElementById("mics-grid");
     const anchorParent = roomHeader ? roomHeader.parentElement : (micsGrid ? micsGrid.parentElement : null);
     if (!anchorParent) return;
     let subBar = document.getElementById("dola-room-subbar");
@@ -156,6 +206,7 @@
     targetDetailsModal.classList.add("open");
   };
 
+  // Lobby Rooms List with Trend #1 Room pinned at the very top
   window.loadRoomsList = async function() {
     const listEl = document.getElementById("rooms-list");
     if (!listEl) return;
@@ -167,10 +218,39 @@
         await fbSet("rooms_directory/DolaRoom1", rooms["DolaRoom1"]).catch(() => {});
       }
       const validRooms = Object.entries(rooms).filter(([k, r]) => r && typeof r === "object" && (r.name || k === "DolaRoom1"))
-        .map(([k, r]) => ({ id: r.id || k, name: String(r.name || k), owner: String(r.owner || "الإدارة"), password: r.password || "", isAgency: r.isAgency === true, roomLevel: Math.max(1, Number(r.roomLevel || 1)), weeklyPoints: Number(r.weeklyPoints || 0) }))
-        .sort((a, b) => a.isAgency !== b.isAgency ? (a.isAgency ? -1 : 1) : (b.weeklyPoints - a.weeklyPoints));
+        .map(([k, r]) => ({
+          id: r.id || k,
+          name: String(r.name || k),
+          owner: String(r.owner || "الإدارة"),
+          password: r.password || "",
+          isAgency: r.isAgency === true,
+          roomLevel: Math.max(1, Number(r.roomLevel || 1)),
+          weeklyPoints: Number(r.weeklyPoints || 0),
+          totalPoints: Number(r.totalPoints || 0)
+        }));
 
-      listEl.innerHTML = validRooms.map(r => `<div class="room-card ${r.isAgency ? "agency-card" : ""}" onclick="enterRoom('${r.id}','${r.name.replace(/'/g, "")}','${r.owner.replace(/'/g, "")}')"><div class="room-card-info"><h4>${r.password ? "🔐 " : ""}${r.name} ${r.isAgency ? '<span class="agency-lobby-tag">👑 وكالة معتمدة</span>' : ''}</h4><span>المالك: ${r.owner} • المستوى Lv.${r.roomLevel}</span></div><div class="room-join-badge">دخول 🎙️</div></div>`).join("");
+      // Find top supported room for Trend #1 badge
+      let topTrendId = "";
+      let maxPts = 0;
+      validRooms.forEach(r => {
+        const score = r.weeklyPoints > 0 ? r.weeklyPoints : r.totalPoints;
+        if (score > maxPts) { maxPts = score; topTrendId = r.id; }
+      });
+
+      validRooms.sort((a, b) => {
+        if (a.id === topTrendId) return -1;
+        if (b.id === topTrendId) return 1;
+        if (a.isAgency !== b.isAgency) return a.isAgency ? -1 : 1;
+        return (b.weeklyPoints - a.weeklyPoints) || (b.totalPoints - a.totalPoints);
+      });
+
+      listEl.innerHTML = validRooms.map(r => {
+        const isTrend = (r.id === topTrendId && maxPts > 0);
+        const cardCls = isTrend ? "trend-top-card" : (r.isAgency ? "agency-card" : "");
+        const trendBadge = isTrend ? '<span class="trend-lobby-tag">🔥 ترند #1</span>' : '';
+        const agBadge = r.isAgency ? '<span class="agency-lobby-tag">👑 وكالة</span>' : '';
+        return `<div class="room-card ${cardCls}" onclick="enterRoom('${r.id}','${r.name.replace(/'/g, "")}','${r.owner.replace(/'/g, "")}')"><div class="room-card-info"><h4>${r.password ? "🔐 " : ""}${r.name} ${trendBadge}${agBadge}</h4><span>المالك: ${r.owner} • المستوى Lv.${r.roomLevel}</span></div><div class="room-join-badge">دخول 🎙️</div></div>`;
+      }).join("");
     } catch (e) {
       listEl.innerHTML = `<div class="room-card" onclick="enterRoom('DolaRoom1','🎙️ غرفة Dola الرسمية','الإدارة')"><div class="room-card-info"><h4>🎙️ غرفة Dola الرسمية</h4><span>المالك: الإدارة</span></div><div class="room-join-badge">دخول 🎙️</div></div>`;
     }
@@ -205,7 +285,7 @@
       const dirObj = { id: newId, name: cleanTitle, owner: unameSafe, ownerId: uidSafe, createdAt: now };
       await fbSet("rooms_directory/" + newId, dirObj);
       await fbSet("rooms/" + newId, Object.assign({}, dirObj, { presence: { [uidSafe]: now } }));
-      if (typeof enterRoom === "function") await enterRoom(newId, cleanTitle, unameSafe); else await window.loadRoomsList();
+      if (typeof window.enterRoom === "function") await window.enterRoom(newId, cleanTitle, unameSafe); else await window.loadRoomsList();
     } catch (e) { alert("❌ خطأ أثناء إنشاء الغرفة"); } finally { isCreatingRoom = false; }
   };
 
@@ -235,27 +315,14 @@
     });
   }
 
-  function verifyRoomPasswordGate(rId, rObj) {
-    if (!rObj || !rObj.password || isRoomModerator(rObj) || sessionStorage.getItem("dola_rpass_" + rId) === String(rObj.password)) { passModal.classList.remove("open"); return; }
-    if (!passModal.classList.contains("open")) {
-      passModal.innerHTML = `<div class="rp-box" style="text-align:center;"><div style="font-size:28px;margin-bottom:6px;">🔐</div><div style="font-size:15px;font-weight:bold;color:#ffd700;">هذه الغرفة محمية بكلمة سر</div><div style="font-size:12px;color:#bbb;margin-top:4px;">أدخل رمز الدخول للانضمام إلى (${rObj.name || "الغرفة"})</div><input type="password" id="rp-entry-inp" class="rp-input" placeholder="••••"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;"><button class="ra-btn green" onclick="submitRoomPassword('${rId}')">✅ دخول</button><button class="ra-btn red" onclick="abortLockedRoom()">❌ خروج</button></div></div>`;
-      passModal.classList.add("open");
+  // Fallback check if password was added while user is already inside the room
+  function verifyInRoomPasswordFallback(rId, rObj) {
+    if (!rObj || !rObj.password || isRoomModerator(rObj) || sessionStorage.getItem("dola_rpass_" + rId) === String(rObj.password)) return;
+    if (typeof exitCurrentRoom === "function") {
+      try { exitCurrentRoom(); } catch (e) {}
     }
+    window.enterRoom(rId, rObj.name || rId, rObj.owner || "");
   }
-
-  window.submitRoomPassword = function(rId) {
-    const inp = document.getElementById("rp-entry-inp"), entered = inp ? inp.value.trim() : "";
-    if (inp) inp.blur(); if (document.activeElement) document.activeElement.blur();
-    if (!currentRoomObj || !currentRoomObj.password) { passModal.classList.remove("open"); return; }
-    if (entered === String(currentRoomObj.password)) { sessionStorage.setItem("dola_rpass_" + rId, entered); passModal.classList.remove("open"); if (typeof showToast === "function") showToast("🔓 تم التحقق من الرمز!"); }
-    else alert("❌ كلمة السر غير صحيحة!");
-  };
-
-  window.abortLockedRoom = function() {
-    if (document.activeElement) document.activeElement.blur();
-    passModal.classList.remove("open");
-    if (typeof exitCurrentRoom === "function") { try { exitCurrentRoom(); } catch (e) {} } else if (typeof activeRoomId !== "undefined") activeRoomId = null;
-  };
 
   window.toggleRoomAdminDrawer = async function(forceState) {
     if (!isRoomModerator(currentRoomObj)) return;
@@ -502,7 +569,7 @@
           if (typeof exitCurrentRoom === "function") exitCurrentRoom(); else if (typeof activeRoomId !== "undefined") activeRoomId = null;
           return;
         }
-        verifyRoomPasswordGate(rId, rObj);
+        verifyInRoomPasswordFallback(rId, rObj);
         await fbSet(`rooms/${rId}/presence/${userId}`, Date.now()).catch(() => {});
         const bgVer = rObj.bgVersion || (rObj.background ? String(rObj.background.length) : "");
         let resolvedBg = rObj.background || "";
@@ -512,7 +579,7 @@
         if (metaSig !== lastCheckedRoomMeta) { lastCheckedRoomMeta = metaSig; applyRoomBackground(resolvedBg); }
         syncLockedSeatsVisuals(); ensureAdminNavButton(); renderRoomTargetHeaderPill(rObj);
       } else {
-        currentRoomObj = null; lastCheckedRoomMeta = ""; drawer.classList.remove("open"); passModal.classList.remove("open"); targetDetailsModal.classList.remove("open");
+        currentRoomObj = null; lastCheckedRoomMeta = ""; drawer.classList.remove("open"); targetDetailsModal.classList.remove("open");
         const subBar = document.getElementById("dola-room-subbar"); if (subBar) subBar.remove(); applyRoomBackground("");
         const dirRooms = await fbGet("rooms_directory").catch(() => null), allRooms = await fbGet("rooms").catch(() => null);
         const keys = new Set([...Object.keys(allRooms || {}), ...Object.keys(dirRooms || {})]), now = Date.now();
