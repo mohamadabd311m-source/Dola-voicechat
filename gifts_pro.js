@@ -1,4 +1,4 @@
-// Dola VoiceChat - Pro Gifts + 4 Tabs + Custom Video Gifts Stage + Agency Tracker (v18)
+// Dola VoiceChat - Pro Gifts + 4 Tabs + Custom Video Gifts Stage + Agency Tracker (v19)
 (function() {
   let seatHearts = {}, prevSeatOccupants = {}, sendAllMode = false, giftQty = 1;
   let comboCount = 0, comboTimer = null, lastComboPayload = null, activeComboMsgKey = null;
@@ -51,13 +51,13 @@
     .qty-pill-btn{flex:1;padding:5px 4px;border-radius:8px;border:1px solid #3c3c66;background:#1e1e38;color:#ccc;font-size:12px;font-weight:bold;text-align:center;cursor:pointer;user-select:none}
     .qty-pill-btn.active{background:linear-gradient(90deg,#ff8f00,#ff0055);border-color:#ffd700;color:#fff}
 
-    /* Floating Stage Card for Custom Video Gifts (keeps top & bottom controls free) */
-    #dola-video-gift-stage{display:none;position:fixed;top:52%;left:50%;transform:translate(-50%,-50%);width:92vw;max-width:410px;background:#0c0c1c;border:2px solid #ffd700;border-radius:18px;box-shadow:0 0 28px rgba(255,215,0,0.75),0 0 50px rgba(255,0,85,0.45);z-index:2147483630;overflow:hidden;animation:stageGlowPulse 1.4s infinite alternate}
+    /* Floating Stage Card for Custom Video Gifts (Elevated to 43% for balanced visual framing) */
+    #dola-video-gift-stage{display:none;position:fixed;top:43%;left:50%;transform:translate(-50%,-50%);width:92vw;max-width:410px;background:#0c0c1c;border:2px solid #ffd700;border-radius:18px;box-shadow:0 0 28px rgba(255,215,0,0.75),0 0 50px rgba(255,0,85,0.45);z-index:2147483630;overflow:hidden;animation:stageGlowPulse 1.4s infinite alternate}
     #dola-video-gift-stage.open{display:block}
     @keyframes stageGlowPulse{from{box-shadow:0 0 18px rgba(255,215,0,0.65)}to{box-shadow:0 0 34px rgba(255,215,0,0.98),0 0 16px #ff0055}}
     .vstage-topbar{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(90deg,rgba(45,25,0,0.95),rgba(70,10,35,0.95));padding:6px 10px;border-bottom:1px solid rgba(255,215,0,0.4);direction:rtl}
     .vstage-close-btn{background:#d32f2f;color:#fff;border:none;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:bold;cursor:pointer}
-    #dola-stage-video-el{width:100%;max-height:46vh;object-fit:contain;background:#000;display:block}
+    #dola-stage-video-el{width:100%;max-height:44vh;object-fit:contain;background:#000;display:block}
 
     #dola-combo-wrap{position:fixed!important;bottom:85px!important;left:50%!important;transform:translate3d(-50%,0,0)!important;display:none;flex-direction:column;align-items:center;gap:6px;z-index:2147483645!important;transition:transform 0.22s ease-out!important}
     #dola-combo-wrap.above-drawer{transform:translate3d(-50%,-255px,0)!important}
