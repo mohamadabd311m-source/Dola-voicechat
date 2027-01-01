@@ -1,7 +1,8 @@
-// Dola VoiceChat - Room Owner & Moderators Panel (v25 - Click-Through Global Banner + Smart Background Cache)
+// Dola VoiceChat - Room Owner, Moderators & Agency Target Badge Panel (v26)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
+  let globalAgencyDefaults = { target: 100000, percent: 5 };
   let lastCheckedRoomMeta = "";
   let isCreatingRoom = false;
 
@@ -15,7 +16,6 @@
 
   const style = document.createElement("style");
   style.innerHTML = `
-    /* Click-through Global Banner so Exit Room button is never blocked */
     #global-banner {
       pointer-events: none !important;
       top: 44px !important;
@@ -50,6 +50,105 @@
     body.dola-bg-active .chat-input {
       background: rgba(18, 18, 36, 0.78) !important;
     }
+
+    /* Compact Agency / Target Pill next to Room Title */
+    #dola-room-target-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-right: 6px;
+      padding: 2px 9px;
+      border-radius: 14px;
+      background: rgba(25, 20, 48, 0.85);
+      border: 1px solid #ffd700;
+      color: #ffd700;
+      font-size: 11px;
+      font-weight: bold;
+      cursor: pointer;
+      vertical-align: middle;
+      white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.55);
+    }
+    #dola-room-target-pill.agency-pill {
+      background: linear-gradient(90deg, rgba(180, 110, 0, 0.85), rgba(160, 0, 60, 0.85));
+      border-color: #ffe082;
+      color: #fff;
+    }
+    #dola-room-target-pill:active {
+      transform: scale(0.95);
+    }
+
+    /* Lobby Agency Card Styling */
+    .room-card.agency-card {
+      border: 1.5px solid #ffd700 !important;
+      background: linear-gradient(90deg, #221a38, #191932) !important;
+      box-shadow: 0 4px 14px rgba(255, 215, 0, 0.18) !important;
+    }
+    .agency-lobby-tag {
+      display: inline-block;
+      background: linear-gradient(90deg, #ffd700, #ff8f00);
+      color: #000;
+      font-size: 10px;
+      font-weight: bold;
+      padding: 1px 7px;
+      border-radius: 8px;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+
+    /* Room Target Details Modal */
+    #dola-target-details-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.84);
+      z-index: 2147483647;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      direction: rtl;
+    }
+    #dola-target-details-modal.open {
+      display: flex;
+    }
+    .td-card {
+      width: 100%;
+      max-width: 330px;
+      background: linear-gradient(180deg, #1e1e3c 0%, #121226 100%);
+      border: 1.5px solid #ffd700;
+      border-radius: 18px;
+      padding: 16px;
+      text-align: center;
+      box-shadow: 0 12px 35px rgba(0,0,0,0.95);
+    }
+    .td-prog-track {
+      width: 100%;
+      height: 12px;
+      background: #0d0d1a;
+      border: 1px solid #3a3a68;
+      border-radius: 10px;
+      overflow: hidden;
+      margin: 8px 0;
+    }
+    .td-prog-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #ffd700, #ff512f);
+      border-radius: 10px;
+      transition: width 0.3s ease;
+    }
+    .td-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 12px 0;
+    }
+    .td-stat-box {
+      background: #101020;
+      border: 1px solid #2e2e52;
+      border-radius: 10px;
+      padding: 8px 6px;
+    }
+
     #rnav-admin-btn {
       background: linear-gradient(90deg, #4527a0, #7b1fa2);
       border-color: #ce93d8;
@@ -112,6 +211,13 @@
   passModal.id = "dola-room-pass-modal";
   document.body.appendChild(passModal);
 
+  const targetDetailsModal = document.createElement("div");
+  targetDetailsModal.id = "dola-target-details-modal";
+  targetDetailsModal.onclick = function(e) {
+    if (e.target === targetDetailsModal) targetDetailsModal.classList.remove("open");
+  };
+  document.body.appendChild(targetDetailsModal);
+
   const createRoomModal = document.createElement("div");
   createRoomModal.id = "dola-create-room-modal";
   createRoomModal.innerHTML = `
@@ -139,7 +245,6 @@
     });
   }
 
-  // Smart Background Cache Helpers (saves mobile bandwidth)
   function getCachedRoomBg(rId, version) {
     if (!rId || !version) return null;
     try {
@@ -154,7 +259,6 @@
   function saveCachedRoomBg(rId, version, bgData) {
     if (!rId || !version || !bgData) return;
     try {
-      // Keep cache clean by storing only current room background
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
         if (k && (k.startsWith("dola_bgv_") || k.startsWith("dola_bgd_")) && !k.endsWith(rId)) {
@@ -223,6 +327,84 @@
     return Object.assign({}, dirData || {}, rData || {});
   }
 
+  function computeRoomTargetProgress(rObj) {
+    const isAgency = !!(rObj && rObj.isAgency === true);
+    const target = Number((rObj && rObj.customTarget) || (isAgency ? globalAgencyDefaults.target : 10000));
+    const currentPts = isAgency ? Number((rObj && rObj.weeklyPoints) || 0) : Number((rObj && rObj.totalPoints) || 0);
+    const lvl = Math.max(1, Number((rObj && rObj.roomLevel) || 1));
+    const progressInCycle = target > 0 ? (currentPts % target) : 0;
+    const pct = target > 0 ? Math.min(100, Math.floor((progressInCycle / target) * 100)) : 0;
+    return { isAgency, target, currentPts, lvl, progressInCycle, pct };
+  }
+
+  function renderRoomTargetHeaderPill(rObj) {
+    const titleEl = document.getElementById("room-title-display") || document.querySelector(".room-header h3, .room-top-bar h3");
+    if (!titleEl) return;
+
+    let pill = document.getElementById("dola-room-target-pill");
+    if (!pill) {
+      pill = document.createElement("span");
+      pill.id = "dola-room-target-pill";
+      pill.onclick = function(e) {
+        e.stopPropagation();
+        window.openRoomTargetDetailsModal();
+      };
+      titleEl.appendChild(pill);
+    }
+
+    const info = computeRoomTargetProgress(rObj);
+    pill.className = info.isAgency ? "agency-pill" : "";
+    pill.innerText = `${info.isAgency ? "👑" : "🏆"} Lv.${info.lvl} • ${info.pct}%`;
+  }
+
+  window.openRoomTargetDetailsModal = function() {
+    const rObj = currentRoomObj || {};
+    const info = computeRoomTargetProgress(rObj);
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const dailyPts = (rObj.dailyDate === todayStr) ? Number(rObj.dailyPoints || 0) : 0;
+    const weeklyPts = Number(rObj.weeklyPoints || 0);
+    const totalPts = Number(rObj.totalPoints || 0);
+
+    targetDetailsModal.innerHTML = `
+      <div class="td-card">
+        <div style="font-size:28px;margin-bottom:4px;">${info.isAgency ? "👑" : "🏆"}</div>
+        <div style="font-size:15px;font-weight:bold;color:#ffd700;">
+          ${info.isAgency ? "وكالة معتمدة رسمياً" : "تارجت ومستوى الغرفة"}
+        </div>
+        <div style="font-size:12px;color:#bbb;margin-top:3px;">
+          المستوى الحالي: <b style="color:#00e5ff;">Lv.${info.lvl}</b>
+        </div>
+        <div class="td-prog-track">
+          <div class="td-prog-fill" style="width:${info.pct}%;"></div>
+        </div>
+        <div style="font-size:11px;color:#ffd700;font-weight:bold;">
+          تقدم الدورة الحالية: ${info.progressInCycle.toLocaleString()} / ${info.target.toLocaleString()} 🪙 (${info.pct}%)
+        </div>
+        <div class="td-grid">
+          <div class="td-stat-box">
+            <div style="font-size:10px;color:#aaa;">🔥 طش اليوم</div>
+            <div style="font-size:13px;font-weight:bold;color:#69f0ae;margin-top:2px;">${dailyPts.toLocaleString()} 🪙</div>
+          </div>
+          <div class="td-stat-box">
+            <div style="font-size:10px;color:#aaa;">📅 طش الأسبوع</div>
+            <div style="font-size:13px;font-weight:bold;color:#00e5ff;margin-top:2px;">${weeklyPts.toLocaleString()} 🪙</div>
+          </div>
+          <div class="td-stat-box" style="grid-column: span 2;">
+            <div style="font-size:10px;color:#aaa;">💎 إجمالي نقاط الغرفة الكلي</div>
+            <div style="font-size:14px;font-weight:bold;color:#ffd700;margin-top:2px;">${totalPts.toLocaleString()} 🪙</div>
+          </div>
+        </div>
+        <div style="font-size:11px;color:#999;margin-bottom:10px;">
+          ${info.isAgency
+            ? "تُحتسب نقاط الوكالة الأسبوعية لصرف مكافأة الوكيل من الإدارة."
+            : "كل اكتمال لدورة التارجت يرفع مستوى الغرفة ويمنح مالكها مكافأة تلقائية!"}
+        </div>
+        <button class="ra-btn gold" style="width:100%;" onclick="document.getElementById('dola-target-details-modal').classList.remove('open')">إغلاق</button>
+      </div>
+    `;
+    targetDetailsModal.classList.add("open");
+  };
+
   window.loadRoomsList = async function() {
     const listEl = document.getElementById("rooms-list");
     if (!listEl) return;
@@ -239,16 +421,29 @@
           id: r.id || k,
           name: String(r.name || k),
           owner: String(r.owner || "الإدارة"),
-          password: r.password || ""
+          password: r.password || "",
+          isAgency: r.isAgency === true,
+          roomLevel: Math.max(1, Number(r.roomLevel || 1)),
+          weeklyPoints: Number(r.weeklyPoints || 0)
         }));
+
+      // Pin Certified Agencies at the top of the Lobby
+      validRooms.sort((a, b) => {
+        if (a.isAgency !== b.isAgency) return a.isAgency ? -1 : 1;
+        return b.weeklyPoints - a.weeklyPoints;
+      });
 
       listEl.innerHTML = validRooms.map(r => {
         const safeName = r.name.replace(/'/g, "");
         const safeOwner = r.owner.replace(/'/g, "");
         const lockIcon = r.password ? "🔐 " : "";
+        const agencyTag = r.isAgency ? `<span class="agency-lobby-tag">👑 وكالة معتمدة</span>` : "";
         return `
-          <div class="room-card" onclick="enterRoom('${r.id}','${safeName}','${safeOwner}')">
-            <div class="room-card-info"><h4>${lockIcon}${r.name}</h4><span>المالك: ${r.owner}</span></div>
+          <div class="room-card ${r.isAgency ? "agency-card" : ""}" onclick="enterRoom('${r.id}','${safeName}','${safeOwner}')">
+            <div class="room-card-info">
+              <h4>${lockIcon}${r.name} ${agencyTag}</h4>
+              <span>المالك: ${r.owner} • المستوى Lv.${r.roomLevel}</span>
+            </div>
             <div class="room-join-badge">دخول 🎙️</div>
           </div>
         `;
@@ -754,10 +949,20 @@
   }
 
   let roomSyncBusy = false;
+  let lastAdmFetch = 0;
   setInterval(async () => {
     try {
       if (typeof userId === "undefined" || !userId || roomSyncBusy) return;
       roomSyncBusy = true;
+
+      if (Date.now() - lastAdmFetch > 20000) {
+        lastAdmFetch = Date.now();
+        const adm = await fbGet("admin").catch(() => null);
+        if (adm) {
+          globalAgencyDefaults.target = Number(adm.globalAgencyTarget || 100000);
+          globalAgencyDefaults.percent = Number(adm.globalAgencyPercent || 5);
+        }
+      }
 
       const rId = getActiveRoomIdSafe();
       if (rId) {
@@ -787,7 +992,6 @@
         verifyRoomPasswordGate(rId, rObj);
         await fbSet(`rooms/${rId}/presence/${userId}`, Date.now()).catch(() => {});
 
-        // Resolve background via Smart Cache first
         const bgVer = rObj.bgVersion || (rObj.background ? String(rObj.background.length) : "");
         let resolvedBg = rObj.background || "";
         if (resolvedBg && bgVer) {
@@ -808,11 +1012,13 @@
         }
         syncLockedSeatsVisuals();
         ensureAdminNavButton();
+        renderRoomTargetHeaderPill(rObj);
       } else {
         currentRoomObj = null;
         lastCheckedRoomMeta = "";
         drawer.classList.remove("open");
         passModal.classList.remove("open");
+        targetDetailsModal.classList.remove("open");
         applyRoomBackground("");
 
         const dirRooms = await fbGet("rooms_directory").catch(() => null);
@@ -825,7 +1031,8 @@
         for (const roomKey of keys) {
           const r = Object.assign({}, (dirRooms && dirRooms[roomKey]) || {}, (allRooms && allRooms[roomKey]) || {});
           const isOfficial = (r.owner || "").trim() === "الإدارة" || roomKey === "DolaRoom1" || roomKey === "official_room";
-          if (isOfficial) continue;
+          // Never auto-delete Official rooms or Certified Agencies
+          if (isOfficial || r.isAgency === true) continue;
 
           let hasActiveUser = false;
           if (r.seats && typeof r.seats === "object") {
