@@ -1,4 +1,4 @@
-// Dola VoiceChat - Pro Gifts (Full 10%-200% Custom RTP Adherence, Floating +Coins, Clean Chat Filter & Silent Combo)
+// Dola VoiceChat - Pro Gifts + Agency & Room Target Points Tracker (v17)
 (function() {
   let seatHearts = {};
   let prevSeatOccupants = {};
@@ -642,6 +642,87 @@
     return 0;
   }
 
+  function getTodayDateKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  async function updateRoomAndAgencyStats(roomId, totalGiftCoins, houseProfitCoins, admObj) {
+    if (!roomId || totalGiftCoins <= 0) return;
+    try {
+      const [rData, dirData] = await Promise.all([
+        fbGet(`rooms/${roomId}`).catch(() => null),
+        fbGet(`rooms_directory/${roomId}`).catch(() => null)
+      ]);
+      const roomObj = Object.assign({}, dirData || {}, rData || {});
+      const todayKey = getTodayDateKey();
+      const prevDaily = (roomObj.dailyDate === todayKey) ? Number(roomObj.dailyPoints || 0) : 0;
+      const nextDaily = prevDaily + totalGiftCoins;
+      const nextWeekly = Number(roomObj.weeklyPoints || 0) + totalGiftCoins;
+      const nextTotal = Number(roomObj.totalPoints || 0) + totalGiftCoins;
+      const nextAgencyProfit = Number(roomObj.agencyProfit || 0) + houseProfitCoins;
+
+      const isAgency = roomObj.isAgency === true;
+      const globalTarget = Number(admObj.globalAgencyTarget || 100000);
+      const roomTarget = Number(roomObj.customTarget || (isAgency ? globalTarget : 10000));
+      const prevLevel = Math.max(1, Number(roomObj.roomLevel || 1));
+
+      let nextLevel = prevLevel;
+      let autoRewardCoins = 0;
+
+      if (!isAgency && roomTarget > 0) {
+        const computedLvl = Math.floor(nextTotal / roomTarget) + 1;
+        if (computedLvl > prevLevel) {
+          nextLevel = computedLvl;
+          const levelUps = computedLvl - prevLevel;
+          autoRewardCoins = Math.floor(roomTarget * 0.02) * levelUps;
+        }
+      } else if (isAgency && roomTarget > 0) {
+        nextLevel = Math.floor(nextWeekly / roomTarget) + 1;
+      }
+
+      const statsPatch = {
+        dailyDate: todayKey,
+        dailyPoints: nextDaily,
+        weeklyPoints: nextWeekly,
+        totalPoints: nextTotal,
+        agencyProfit: nextAgencyProfit,
+        roomLevel: nextLevel
+      };
+
+      const writes = [
+        fbSet(`rooms/${roomId}/dailyDate`, statsPatch.dailyDate),
+        fbSet(`rooms/${roomId}/dailyPoints`, statsPatch.dailyPoints),
+        fbSet(`rooms/${roomId}/weeklyPoints`, statsPatch.weeklyPoints),
+        fbSet(`rooms/${roomId}/totalPoints`, statsPatch.totalPoints),
+        fbSet(`rooms/${roomId}/agencyProfit`, statsPatch.agencyProfit),
+        fbSet(`rooms/${roomId}/roomLevel`, statsPatch.roomLevel),
+        fbSet(`rooms_directory/${roomId}/weeklyPoints`, statsPatch.weeklyPoints),
+        fbSet(`rooms_directory/${roomId}/totalPoints`, statsPatch.totalPoints),
+        fbSet(`rooms_directory/${roomId}/roomLevel`, statsPatch.roomLevel)
+      ];
+
+      // Automatic small milestone reward for non-agency regular rooms
+      if (!isAgency && autoRewardCoins > 0 && roomObj.ownerId) {
+        const ownerObj = await fbGet(`users/${roomObj.ownerId}`).catch(() => null);
+        if (ownerObj && typeof ownerObj === "object") {
+          writes.push(fbSet(`users/${roomObj.ownerId}/coins`, Math.floor((ownerObj.coins || 0) + autoRewardCoins)));
+          if (String(roomObj.ownerId) === String(userId)) {
+            liveCoins = (liveCoins || 0) + autoRewardCoins;
+            updateAllCoinsDisplays(liveCoins, liveXp);
+          }
+          writes.push(fbPost(`rooms/${roomId}/chat`, {
+            type: "gift",
+            text: `🎉 مبروك! ارتقت الغرفة إلى المستوى ${nextLevel} وحصل صاحب الغرفة على مكافأة ${autoRewardCoins.toLocaleString()} كوينز!`,
+            time: Date.now()
+          }));
+        }
+      }
+
+      await Promise.all(writes);
+    } catch (e) {}
+  }
+
   window.executeDolaProGift = async function(giftName, icon, price, fromCombo = false, forcedQty = null) {
     if (!activeRoomId) return;
 
@@ -808,7 +889,8 @@
           ...targetsSnapshot.map(t => {
             const valToSave = Math.max(seatHearts[t.uid] || 0, updatedHeartsSnapshot[t.uid] || 0);
             return fbSet(`rooms/${roomSnapshot}/hearts/${t.uid}`, valToSave);
-          })
+          }),
+          updateRoomAndAgencyStats(roomSnapshot, totalCost, houseShare, adm)
         ]);
 
         lastFirebaseSyncTime = Date.now();
