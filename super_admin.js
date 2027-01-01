@@ -1,4 +1,4 @@
-// Dola VoiceChat - Super Admin Panel (v22 - Native-Free Smooth PIN Modal with Auto Keyboard Dismiss)
+// Dola VoiceChat - Super Admin Panel (v23 - Full Agency System, Global & Custom Targets, Auto-Calc Payout & Smooth Modals)
 (function() {
   const OWNER_USERNAME = "hamooda";
   const OWNER_PIN = "9704";
@@ -47,7 +47,7 @@
         const mappedUid = await fbGet(`username_to_uid/${encodeURIComponent(cleanName)}`);
         if (mappedUid && String(mappedUid) !== String(userId)) {
           const realUid = String(mappedUid);
-          for (let i = 0; i < localStorage.length; i++) {
+          for (let i = localStorage.length; i < localStorage.length; i++) {
             const k = localStorage.key(i);
             const v = localStorage.getItem(k);
             if (v === String(userId)) localStorage.setItem(k, realUid);
@@ -80,19 +80,24 @@
       cursor: pointer !important;
       box-shadow: 0 4px 12px rgba(0,0,0,0.5) !important;
     }
-    #sa-pin-gate-modal {
+    #sa-pin-gate-modal, #sa-action-dialog-modal {
       display: none; position: fixed; inset: 0; background: rgba(6, 6, 16, 0.92);
       z-index: 2147483647; align-items: center; justify-content: center; padding: 16px; direction: rtl;
     }
-    #sa-pin-gate-modal.open { display: flex; }
+    #sa-pin-gate-modal.open, #sa-action-dialog-modal.open { display: flex; }
     .sa-pin-box {
-      width: 100%; max-width: 310px; background: #181832; border: 1.5px solid #ffd700;
+      width: 100%; max-width: 330px; background: #181832; border: 1.5px solid #ffd700;
       border-radius: 18px; padding: 18px; text-align: center; box-shadow: 0 12px 35px rgba(0,0,0,0.95);
     }
     .sa-pin-field {
       width: 100%; box-sizing: border-box; background: #0e0e1e; border: 1.5px solid #55558a;
       color: #ffd700; padding: 11px; border-radius: 12px; font-size: 20px; font-weight: bold;
       text-align: center; letter-spacing: 6px; margin: 12px 0; outline: none;
+    }
+    .sa-dialog-inp {
+      width: 100%; box-sizing: border-box; background: #0e0e1e; border: 1.5px solid #55558a;
+      color: #fff; padding: 10px; border-radius: 10px; font-size: 15px; font-weight: bold;
+      text-align: center; margin: 6px 0 10px 0; outline: none;
     }
     #dola-super-admin-modal {
       display: none; position: fixed; inset: 0; background: rgba(6, 6, 16, 0.96);
@@ -140,6 +145,10 @@
       background: #141428; border: 1px solid #2f2f54; border-radius: 10px;
       padding: 10px; margin-bottom: 8px;
     }
+    .sa-user-row.agency-highlight {
+      border-color: #ffd700;
+      background: linear-gradient(180deg, #211a38 0%, #141428 100%);
+    }
     .sa-user-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
     .sa-mini-btn {
       background: #28284a; border: 1px solid #4e4e85; color: #fff;
@@ -148,6 +157,15 @@
     .sa-mini-btn.danger { background: #4a151b; border-color: #ff5252; color: #ff8a80; }
     .sa-mini-btn.frame { background: #361b4d; border-color: #ce93d8; color: #f3e5f5; }
     .sa-mini-btn.custom-rtp { background: #1b3a4b; border-color: #00e5ff; color: #84ffff; font-weight: bold; }
+    .sa-mini-btn.gold-outline { background: #2c2210; border-color: #ffd700; color: #ffd700; font-weight: bold; }
+    .sa-mini-btn.green-outline { background: #122e22; border-color: #00e676; color: #69f0ae; font-weight: bold; }
+    .sa-agency-stats-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 8px;
+    }
+    .sa-ag-box {
+      background: #0f0f20; border: 1px solid #2b2b4d; border-radius: 8px; padding: 6px 8px;
+      font-size: 11px;
+    }
   `;
   document.head.appendChild(style);
 
@@ -167,6 +185,18 @@
   `;
   document.body.appendChild(pinGate);
 
+  const actionDialog = document.createElement("div");
+  actionDialog.id = "sa-action-dialog-modal";
+  actionDialog.onclick = function(e) {
+    if (e.target === actionDialog) closeSaActionDialog();
+  };
+  document.body.appendChild(actionDialog);
+
+  window.closeSaActionDialog = function() {
+    if (document.activeElement) document.activeElement.blur();
+    actionDialog.classList.remove("open");
+  };
+
   const pinInputEl = document.getElementById("sa-pin-input");
   if (pinInputEl) {
     pinInputEl.addEventListener("keydown", function(e) {
@@ -184,13 +214,13 @@
       <div class="sa-header">
         <div>
           <div style="font-size:15px;font-weight:bold;color:#ffd700;">🛡️ لوحة تحكم المالك الشاملة</div>
-          <div style="font-size:11px;color:#aaa;">إدارة الأعضاء، الإطارات الحصرية، الهدايا، والألعاب</div>
+          <div style="font-size:11px;color:#aaa;">إدارة الأعضاء، الوكالات وتارجت الغرف، الهدايا، والألعاب</div>
         </div>
         <button class="sa-close-btn" onclick="closeSuperAdminPanel()">إغلاق ✖</button>
       </div>
       <div class="sa-tabs">
         <div class="sa-tab active" id="satab-users" onclick="switchSaTab('users')">👥 الأعضاء</div>
-        <div class="sa-tab" id="satab-rooms" onclick="switchSaTab('rooms')">📢 البث والغرف</div>
+        <div class="sa-tab" id="satab-rooms" onclick="switchSaTab('rooms')">👑 الوكالات والغرف</div>
         <div class="sa-tab" id="satab-economy" onclick="switchSaTab('economy')">🎰 الأرباح والحظ</div>
       </div>
       <div id="sa-body-content"></div>
@@ -239,6 +269,9 @@
   };
 
   let cachedUsers = {};
+  let cachedMergedRooms = {};
+  let cachedGlobalAgency = { target: 100000, percent: 5 };
+
   window.switchSaTab = async function(tab) {
     document.querySelectorAll(".sa-tab").forEach(t => t.classList.remove("active"));
     const activeEl = document.getElementById("satab-" + tab);
@@ -255,10 +288,17 @@
       `;
       renderSaUsersList();
     } else if (tab === "rooms") {
-      const [roomsData, dirData] = await Promise.all([
+      const [roomsData, dirData, adminData] = await Promise.all([
         fbGet("rooms").catch(() => null),
-        fbGet("rooms_directory").catch(() => null)
+        fbGet("rooms_directory").catch(() => null),
+        fbGet("admin").catch(() => null)
       ]);
+      const adm = adminData || {};
+      cachedGlobalAgency = {
+        target: Number(adm.globalAgencyTarget || 100000),
+        percent: Number(adm.globalAgencyPercent || 5)
+      };
+
       const mergedRooms = {};
       const allKeys = new Set([
         ...Object.keys(dirData && typeof dirData === "object" ? dirData : {}),
@@ -267,21 +307,80 @@
       for (const k of allKeys) {
         mergedRooms[k] = Object.assign({}, (dirData && dirData[k]) || {}, (roomsData && roomsData[k]) || {});
       }
-      const entries = Object.entries(mergedRooms);
+      cachedMergedRooms = mergedRooms;
 
-      let roomsHtml = entries.length ? entries.map(([rId, r]) => `
-        <div class="sa-user-row" style="display:flex;justify-content:space-between;align-items:center;">
-          <div>
-            <div style="font-weight:bold;color:#fff;font-size:13px;">
-              ${r.password ? '🔐 ' : ''}${r.name || rId} 🎙️
+      const entries = Object.entries(mergedRooms).sort((a, b) => {
+        const aAg = a[1].isAgency === true;
+        const bAg = b[1].isAgency === true;
+        if (aAg !== bAg) return aAg ? -1 : 1;
+        return Number(b[1].weeklyPoints || 0) - Number(a[1].weeklyPoints || 0);
+      });
+
+      const d = new Date();
+      const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+      let roomsHtml = entries.length ? entries.map(([rId, r]) => {
+        const isAgency = r.isAgency === true;
+        const effTarget = Number(r.customTarget || (isAgency ? cachedGlobalAgency.target : 10000));
+        const effPct = (r.customPercent !== undefined && r.customPercent !== null && r.customPercent !== "")
+          ? Number(r.customPercent)
+          : cachedGlobalAgency.percent;
+        const hasCustom = !!(r.customTarget || (r.customPercent !== undefined && r.customPercent !== null && r.customPercent !== ""));
+
+        const dailyPts = (r.dailyDate === todayStr) ? Number(r.dailyPoints || 0) : 0;
+        const weeklyPts = Number(r.weeklyPoints || 0);
+        const totalPts = Number(r.totalPoints || 0);
+        const houseProfit = Number(r.agencyProfit || 0);
+        const progressPct = effTarget > 0 ? Math.min(100, Math.floor((weeklyPts / effTarget) * 100)) : 0;
+
+        return `
+          <div class="sa-user-row ${isAgency ? "agency-highlight" : ""}">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+              <div>
+                <div style="font-weight:bold;color:#fff;font-size:13px;">
+                  ${r.password ? "🔐 " : ""}${r.name || rId}
+                  ${isAgency ? `<span style="background:#ffd700;color:#000;font-size:10px;padding:1px 6px;border-radius:6px;margin-right:4px;">👑 وكالة</span>` : ""}
+                </div>
+                <div style="font-size:11px;color:#aaa;margin-top:2px;">
+                  المالك: <b style="color:#fff;">${r.owner || r.ownerName || "غير معروف"}</b> • ID المالك: ${r.ownerId || "غير محدد"}
+                </div>
+                <div style="font-size:10.5px;color:#84ffff;margin-top:2px;">
+                  التارجت: <b>${effTarget.toLocaleString()} 🪙</b> • النسبة: <b>${effPct}%</b> ${hasCustom ? "(مخصص)" : "(موحد)"}
+                </div>
+              </div>
+              <button class="sa-btn red" style="padding:5px 9px;font-size:11px;flex-shrink:0;" onclick="saDeleteRoom('${rId}')">🗑️ حذف</button>
             </div>
-            <div style="font-size:11px;color:#aaa;">
-              المالك: ${r.owner || r.ownerName || r.ownerId || "غير معروف"} • المعرف: ${rId}
+
+            <div class="sa-agency-stats-grid">
+              <div class="sa-ag-box">
+                <span style="color:#aaa;">🔥 طش اليوم:</span>
+                <div style="font-weight:bold;color:#69f0ae;margin-top:2px;">${dailyPts.toLocaleString()} 🪙</div>
+              </div>
+              <div class="sa-ag-box">
+                <span style="color:#aaa;">📅 طش الأسبوع (${progressPct}%):</span>
+                <div style="font-weight:bold;color:#00e5ff;margin-top:2px;">${weeklyPts.toLocaleString()} 🪙</div>
+              </div>
+              <div class="sa-ag-box">
+                <span style="color:#aaa;">💎 الطش الكلي:</span>
+                <div style="font-weight:bold;color:#ffd700;margin-top:2px;">${totalPts.toLocaleString()} 🪙</div>
+              </div>
+              <div class="sa-ag-box">
+                <span style="color:#aaa;">💰 ربح الإدارة (15%):</span>
+                <div style="font-weight:bold;color:#ffab91;margin-top:2px;">${houseProfit.toLocaleString()} 🪙</div>
+              </div>
+            </div>
+
+            <div class="sa-user-actions">
+              <button class="sa-mini-btn ${isAgency ? "danger" : "gold-outline"}" onclick="saToggleAgencyStatus('${rId}', ${!isAgency})">
+                ${isAgency ? "❌ إلغاء الوكالة" : "📌 ترقية إلى وكالة"}
+              </button>
+              <button class="sa-mini-btn custom-rtp" onclick="saOpenRoomTargetOverrideModal('${rId}')">🎯 تخصيص تارجت/نسبة</button>
+              <button class="sa-mini-btn green-outline" onclick="saOpenAgencyPayoutModal('${rId}')">💰 صرف مكافأة الوكيل</button>
+              <button class="sa-mini-btn" onclick="saResetRoomWeeklyPoints('${rId}')">🔄 تصفير الأسبوع</button>
             </div>
           </div>
-          <button class="sa-btn red" onclick="saDeleteRoom('${rId}')">🗑️ حذف</button>
-        </div>
-      `).join("") : `<div style="color:#888;text-align:center;padding:12px;">لا توجد غرف نشطة حالياً</div>`;
+        `;
+      }).join("") : `<div style="color:#888;text-align:center;padding:12px;">لا توجد غرف نشطة حالياً</div>`;
 
       body.innerHTML = `
         <div class="sa-card">
@@ -289,9 +388,27 @@
           <input type="text" id="sa-global-msg" class="sa-input" placeholder="اكتب نص الإعلان الذهبي هنا...">
           <button class="sa-btn gold" style="width:100%;" onclick="saSendGlobalBanner()">🚀 نشر الإعلان الآن</button>
         </div>
+
+        <div class="sa-card" style="border-color:#ffd700;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span style="font-size:13px;font-weight:bold;color:#ffd700;">👑 إعدادات الوكالات العامة الموحدة</span>
+            <button class="sa-mini-btn gold-outline" onclick="saOpenGlobalAgencyDefaultsModal()">⚙️ تعديل الموحد</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div style="background:#121226;padding:8px;border-radius:9px;text-align:center;">
+              <div style="font-size:10px;color:#aaa;">التارجت الأسبوعي الموحد</div>
+              <div style="font-size:14px;font-weight:bold;color:#00e5ff;">${cachedGlobalAgency.target.toLocaleString()} 🪙</div>
+            </div>
+            <div style="background:#121226;padding:8px;border-radius:9px;text-align:center;">
+              <div style="font-size:10px;color:#aaa;">نسبة مكافأة الوكيل الموحدة</div>
+              <div style="font-size:14px;font-weight:bold;color:#00e676;">${cachedGlobalAgency.percent}%</div>
+            </div>
+          </div>
+        </div>
+
         <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 8px 0;">
-          <span style="font-size:13px;font-weight:bold;color:#fff;">🏠 الغرف الموجودة (${entries.length})</span>
-          ${entries.length ? `<button class="sa-mini-btn danger" onclick="saCleanEmptyRooms()">🧹 تنظيف الغرف الفارغة</button>` : ''}
+          <span style="font-size:13px;font-weight:bold;color:#fff;">🏠 الوكالات والغرف (${entries.length})</span>
+          ${entries.length ? `<button class="sa-mini-btn danger" onclick="saCleanEmptyRooms()">🧹 تنظيف الغرف الفارغة</button>` : ""}
         </div>
         ${roomsHtml}
       `;
@@ -363,6 +480,140 @@
         </div>
       `;
     }
+  };
+
+  window.saOpenGlobalAgencyDefaultsModal = function() {
+    actionDialog.innerHTML = `
+      <div class="sa-pin-box">
+        <div style="font-size:15px;font-weight:bold;color:#ffd700;margin-bottom:8px;">⚙️ إعدادات الوكالات العامة الموحدة</div>
+        <div style="font-size:11px;color:#aaa;text-align:right;">التارجت الأسبوعي العام (كوينز):</div>
+        <input type="number" id="sa-glob-target-inp" class="sa-dialog-inp" value="${cachedGlobalAgency.target}">
+        <div style="font-size:11px;color:#aaa;text-align:right;">نسبة مكافأة الوكيل الموحدة (%):</div>
+        <input type="number" id="sa-glob-pct-inp" class="sa-dialog-inp" value="${cachedGlobalAgency.percent}" min="1" max="50">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
+          <button type="button" class="sa-btn gold" onclick="saSaveGlobalAgencyDefaults()">💾 حفظ الموحد</button>
+          <button type="button" class="sa-btn red" onclick="closeSaActionDialog()">إلغاء</button>
+        </div>
+      </div>
+    `;
+    actionDialog.classList.add("open");
+  };
+
+  window.saSaveGlobalAgencyDefaults = async function() {
+    const tVal = Math.max(1000, Number(document.getElementById("sa-glob-target-inp")?.value || 100000));
+    const pVal = Math.max(0, Math.min(80, Number(document.getElementById("sa-glob-pct-inp")?.value || 5)));
+    closeSaActionDialog();
+    await Promise.all([
+      fbSet("admin/globalAgencyTarget", Math.floor(tVal)),
+      fbSet("admin/globalAgencyPercent", pVal)
+    ]);
+    switchSaTab("rooms");
+  };
+
+  window.saToggleAgencyStatus = async function(rId, makeAgency) {
+    await Promise.all([
+      fbSet(`rooms/${rId}/isAgency`, makeAgency ? true : null).catch(() => {}),
+      fbSet(`rooms_directory/${rId}/isAgency`, makeAgency ? true : null).catch(() => {})
+    ]);
+    switchSaTab("rooms");
+  };
+
+  window.saOpenRoomTargetOverrideModal = function(rId) {
+    const r = cachedMergedRooms[rId] || {};
+    actionDialog.innerHTML = `
+      <div class="sa-pin-box">
+        <div style="font-size:14px;font-weight:bold;color:#00e5ff;margin-bottom:4px;">🎯 تخصيص تارجت ونسبة الغرفة</div>
+        <div style="font-size:11px;color:#bbb;margin-bottom:8px;">${r.name || rId}<br><small style="color:#888;">اتركه 0 للعودة للإعداد العام الموحد</small></div>
+        <div style="font-size:11px;color:#aaa;text-align:right;">التارجت الأسبوعي المخصص (0 = موحد):</div>
+        <input type="number" id="sa-ov-target-inp" class="sa-dialog-inp" value="${Number(r.customTarget || 0)}">
+        <div style="font-size:11px;color:#aaa;text-align:right;">نسبة المكافأة المخصصة % (0 = موحد):</div>
+        <input type="number" id="sa-ov-pct-inp" class="sa-dialog-inp" value="${Number(r.customPercent || 0)}">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
+          <button type="button" class="sa-btn gold" onclick="saSaveRoomTargetOverride('${rId}')">💾 حفظ</button>
+          <button type="button" class="sa-btn red" onclick="closeSaActionDialog()">إلغاء</button>
+        </div>
+      </div>
+    `;
+    actionDialog.classList.add("open");
+  };
+
+  window.saSaveRoomTargetOverride = async function(rId) {
+    const tVal = Math.floor(Number(document.getElementById("sa-ov-target-inp")?.value || 0));
+    const pVal = Number(document.getElementById("sa-ov-pct-inp")?.value || 0);
+    closeSaActionDialog();
+    const finalT = tVal > 0 ? tVal : null;
+    const finalP = pVal > 0 ? pVal : null;
+    await Promise.all([
+      fbSet(`rooms/${rId}/customTarget`, finalT).catch(() => {}),
+      fbSet(`rooms/${rId}/customPercent`, finalP).catch(() => {}),
+      fbSet(`rooms_directory/${rId}/customTarget`, finalT).catch(() => {}),
+      fbSet(`rooms_directory/${rId}/customPercent`, finalP).catch(() => {})
+    ]);
+    switchSaTab("rooms");
+  };
+
+  window.saOpenAgencyPayoutModal = function(rId) {
+    const r = cachedMergedRooms[rId] || {};
+    if (!r.ownerId) {
+      alert("⚠️ لا يوجد ID مسجّل لمالك هذه الغرفة بعد!");
+      return;
+    }
+    const weeklyPts = Number(r.weeklyPoints || 0);
+    const effPct = (r.customPercent !== undefined && r.customPercent !== null && r.customPercent !== "")
+      ? Number(r.customPercent)
+      : cachedGlobalAgency.percent;
+    const autoCoins = Math.floor(weeklyPts * (effPct / 100));
+
+    actionDialog.innerHTML = `
+      <div class="sa-pin-box">
+        <div style="font-size:15px;font-weight:bold;color:#00e676;margin-bottom:6px;">💰 صرف مكافأة الوكيل</div>
+        <div style="font-size:12px;color:#fff;margin-bottom:4px;">الوكيل: <b>${r.owner || r.ownerId}</b> (ID: ${r.ownerId})</div>
+        <div style="background:#101020;border:1px solid #333;border-radius:10px;padding:8px;font-size:11px;color:#bbb;margin-bottom:8px;">
+          طش الأسبوع: <b style="color:#00e5ff;">${weeklyPts.toLocaleString()} 🪙</b> × النسبة: <b style="color:#ffd700;">${effPct}%</b>
+        </div>
+        <div style="font-size:11px;color:#aaa;text-align:right;">المبلغ النهائي للإرسال (يمكنك تعديله يدوياً):</div>
+        <input type="number" id="sa-payout-coins-inp" class="sa-dialog-inp" value="${autoCoins}">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
+          <button type="button" class="sa-btn" onclick="saConfirmAgencyPayout('${rId}', '${r.ownerId}')">✅ تأكيد الإرسال</button>
+          <button type="button" class="sa-btn red" onclick="closeSaActionDialog()">إلغاء</button>
+        </div>
+      </div>
+    `;
+    actionDialog.classList.add("open");
+  };
+
+  window.saConfirmAgencyPayout = async function(rId, ownerUid) {
+    const sendAmt = Math.floor(Number(document.getElementById("sa-payout-coins-inp")?.value || 0));
+    if (sendAmt <= 0) {
+      alert("⚠️ يرجى إدخال مبلغ صحيح أكبر من 0!");
+      return;
+    }
+    closeSaActionDialog();
+    const ownerObj = await fbGet(`users/${ownerUid}`).catch(() => null);
+    if (!ownerObj || typeof ownerObj !== "object") {
+      alert("❌ لم يتم العثور على حساب مالك الغرفة!");
+      return;
+    }
+    const nextCoins = Math.floor((ownerObj.coins || 0) + sendAmt);
+    await fbSet(`users/${ownerUid}/coins`, nextCoins);
+    if (typeof userId !== "undefined" && String(userId) === String(ownerUid)) {
+      if (typeof updateCoinsUI === "function") updateCoinsUI(nextCoins);
+    }
+    await fbPost(`rooms/${rId}/chat`, {
+      type: "gift",
+      text: `👑 [مكافأة الوكالة]: قامت الإدارة بصرف مكافأة ${sendAmt.toLocaleString()} كوينز لمالك الغرفة (${ownerObj.username || ownerUid})!`,
+      time: Date.now()
+    }).catch(() => {});
+    alert(`✅ تم إرسال ${sendAmt.toLocaleString()} كوينز إلى حساب الوكيل (${ownerObj.username || ownerUid}) بنجاح!`);
+  };
+
+  window.saResetRoomWeeklyPoints = async function(rId) {
+    if (!confirm("🔄 هل تريد تصفير عداد طش الأسبوع لهذه الغرفة وبدء أسبوع جديد؟")) return;
+    await Promise.all([
+      fbSet(`rooms/${rId}/weeklyPoints`, 0).catch(() => {}),
+      fbSet(`rooms_directory/${rId}/weeklyPoints`, 0).catch(() => {})
+    ]);
+    switchSaTab("rooms");
   };
 
   window.renderSaUsersList = function() {
@@ -548,7 +799,7 @@
     for (const k of allKeys) {
       const r = Object.assign({}, (dirRooms && dirRooms[k]) || {}, (allRooms && allRooms[k]) || {});
       const isOfficial = (r.owner || "").trim() === "الإدارة" || k === "DolaRoom1" || k === "official_room";
-      if (isOfficial) continue;
+      if (isOfficial || r.isAgency === true) continue;
       let active = false;
       if (r.seats && typeof r.seats === "object") {
         for (let i = 1; i <= 8; i++) {
