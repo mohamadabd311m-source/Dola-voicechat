@@ -1,23 +1,25 @@
-// Dola VoiceChat - Full-Screen Tab Views, Diamonds Wallet (2:1 Exchange & WhatsApp Cashout), VIP Frames & Speaker Card (v19)
+// Dola VoiceChat - Full-Screen Tab Views, Agency Gate for Cashout, Seat Emoji Reactions & DM Hooks (v21)
 (function(){
-  let currentLobbyTab="rooms",myProfilePhoto="",myCurrentVip=0,myCustomIdFrame="",myDiamonds=0,userPhotosCache={},userMetaCache={},lastPhotoFetchTime=0;
-  const DEFAULT_AVATAR_SVG="data:image/svg+xml;utf8,"+encodeURIComponent('<svg xmlns="http://w3.org" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2c3e50"/><stop offset="100%" stop-color="#1a1a2e"/></linearGradient></defs><circle cx="60" cy="60" r="60" fill="url(#g)"/><circle cx="60" cy="45" r="21" fill="#8fa3b8"/><path d="M22 106 C22 79, 98 79, 98 106 Z" fill="#8fa3b8"/></svg>');
+  let currentLobbyTab="rooms",myProfilePhoto="",myCurrentVip=0,myCustomIdFrame="",myDiamonds=0,myAgencyInfo=null,myPendingAgencyInvite=null,userPhotosCache={},userMetaCache={},lastPhotoFetchTime=0,lastSeenReactionId="",trackedRoomForReaction="";
+  const DEFAULT_AVATAR_SVG="data:image/svg+xml;utf8,"+encodeURIComponent('<svg xmlns="http://w3.org" viewBox="0 0 120 120"><circle cx="60" cy="60" r="60" fill="#1e2436"/><circle cx="60" cy="45" r="21" fill="#8fa3b8"/><path d="M22 106 C22 79, 98 79, 98 106 Z" fill="#8fa3b8"/></svg>');
+  const SEAT_REACTIONS=["😂","❤️","🔥","👏","😍","😭","👑","🎉"];
+
+  if(!document.getElementById("dola-ui-pro-css")){
+    const lnk=document.createElement("link");
+    lnk.id="dola-ui-pro-css";lnk.rel="stylesheet";lnk.href="ui_pro.css?v="+Date.now();
+    document.head.appendChild(lnk);
+  }
 
   function loadPhotoFromStorage(u){if(!u)return"";if(userPhotosCache[u])return userPhotosCache[u];try{const s=localStorage.getItem("dola_pimg_"+u);if(s){userPhotosCache[u]=s;return s;}}catch(e){}return"";}
   function savePhotoToStorage(u,d){if(!u||!d)return;userPhotosCache[u]=d;try{const ks=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith("dola_pimg_"))ks.push(k);}if(ks.length>15)localStorage.removeItem(ks[0]);localStorage.setItem("dola_pimg_"+u,d);}catch(e){}}
 
-  let vpMeta=document.querySelector('meta[name="viewport"]');if(!vpMeta){vpMeta=document.createElement("meta");vpMeta.name="viewport";document.head.appendChild(vpMeta);}
+  let vpMeta=document.querySelector('meta[name="viewport"]');
+  if(!vpMeta){vpMeta=document.createElement("meta");vpMeta.name="viewport";document.head.appendChild(vpMeta);}
   vpMeta.content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover";
 
-  const style=document.createElement("style");
-  style.innerHTML=`html,body{max-width:100vw!important;overflow-x:hidden!important;box-sizing:border-box!important}body.dola-pro-ui #user-header,body.dola-pro-ui .top-bar{display:none!important}body.dola-pro-ui{padding-bottom:86px!important}#dola-slim-top{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(90deg,#16162a,#1e1e38);border-bottom:1px solid #2e2e52;padding:10px 14px;margin:-10px -10px 12px -10px;border-radius:0 0 16px 16px}.slim-brand{font-weight:bold;font-size:15px;color:#ffd700;letter-spacing:0.5px}.slim-coins{background:rgba(255,215,0,0.14);border:1px solid rgba(255,215,0,0.4);color:#ffd700;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:bold;cursor:pointer}body.dola-pro-ui.tab-games #lobby-screen,body.dola-pro-ui.tab-profile #lobby-screen,body.dola-pro-ui.tab-games .dola-lobby-block,body.dola-pro-ui.tab-profile .dola-lobby-block{display:none!important}body.dola-pro-ui:not(.in-room) #games-modal,body.dola-pro-ui:not(.in-room) #profile-modal{position:static!important;transform:none!important;width:100%!important;max-width:100%!important;max-height:none!important;margin:0 0 16px 0!important;border-radius:16px!important;box-shadow:none!important;border:1px solid #2e2e52!important;background:#16162a!important;padding-bottom:16px!important}body.dola-pro-ui:not(.in-room) #games-modal .modal-header button:last-child,body.dola-pro-ui:not(.in-room) #profile-modal .modal-header button:last-child{display:none!important}body.dola-pro-ui.in-room #games-modal{position:fixed!important;top:auto!important;bottom:66px!important;left:8px!important;right:8px!important;transform:none!important;width:auto!important;max-width:none!important;max-height:76vh!important;overflow-y:auto!important;margin:0!important;border-radius:16px!important;border:1.5px solid #00b0ff!important;box-shadow:0 -8px 25px rgba(0,0,0,0.88)!important;z-index:2147483636!important;padding-bottom:12px!important}body.dola-pro-ui #mic-controls,body.dola-pro-ui .mic-controls{display:none!important}#avatars-grid{display:none!important}#dola-pro-profile-card{background:linear-gradient(180deg,#1d1d38 0%,#121226 100%);border:1px solid #353560;border-radius:16px;padding:14px 10px 12px 10px;margin-bottom:12px;text-align:center;position:relative}.pro-avatar-ring{width:84px;height:84px;border-radius:50%;margin:0 auto 8px auto;position:relative;padding:3px;background:linear-gradient(135deg,#ffd700,#ff0055);box-shadow:0 4px 16px rgba(0,0,0,0.65)}.pro-avatar-img{width:100%;height:100%;border-radius:50%;object-fit:cover;background:#1a1a2e;display:block}.pro-upload-avatar-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:linear-gradient(90deg,#00897b,#00acc1);border:1px solid #80deea;color:#fff;font-size:12px;font-weight:bold;padding:6px 14px;border-radius:20px;cursor:pointer;margin-bottom:8px;box-shadow:0 3px 10px rgba(0,172,193,0.35)}.pro-upload-avatar-btn:active{transform:scale(0.96)}.pro-uname-row{font-size:16px;font-weight:bold;color:#fff;margin-bottom:4px;display:flex;align-items:center;justify-content:center;gap:6px}.pro-lvl-pill{background:linear-gradient(90deg,#ff6d00,#ff1744);color:#fff;font-size:11px;padding:2px 8px;border-radius:10px;font-weight:bold}.pro-id-frame-wrap{position:relative;width:246px;height:86px;margin:2px auto 6px auto;display:flex;align-items:center;justify-content:center}.pro-id-frame-wrap.no-vip{width:auto;height:auto;min-width:140px;padding:5px 16px;margin:6px auto 8px auto;background:rgba(16,18,34,0.9);border:1.5px solid #4a5568;border-radius:14px;box-shadow:inset 0 0 8px rgba(255,255,255,0.06)}.pro-id-frame-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;z-index:1}.pro-id-text{position:relative;z-index:2;background:transparent!important;font-size:13px;font-weight:bold;color:#fff;letter-spacing:0.8px;text-shadow:0 1px 3px #000,0 0 6px rgba(0,0,0,0.95);direction:ltr}.pro-id-frame-wrap.custom-crest .pro-id-text{margin-top:30px;color:#ffe082;font-size:12.5px}.pro-id-frame-wrap.vip-1 .pro-id-text,.pro-id-frame-wrap.vip-2 .pro-id-text,.pro-id-frame-wrap.vip-3 .pro-id-text,.pro-id-frame-wrap.vip-4 .pro-id-text,.pro-id-frame-wrap.custom-std .pro-id-text{margin-top:4px}.pro-wallet-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.pro-wallet-box{background:#0e0e1e;border:1px solid #353560;border-radius:12px;padding:8px 6px}.pro-wallet-box.dia{border-color:#00e5ff;background:linear-gradient(180deg,#122436 0%,#0e0e1e 100%)}.pro-wallet-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:8px}.pro-w-btn{padding:8px 6px;border-radius:11px;border:none;font-size:11.5px;font-weight:bold;cursor:pointer}.pro-w-btn.ex{background:linear-gradient(90deg,#00b0ff,#00e5ff);color:#000}.pro-w-btn.wd{background:linear-gradient(90deg,#00c853,#69f0ae);color:#000}.pro-xp-bar-wrap{background:#101020;border:1px solid #2e2e52;border-radius:10px;padding:6px 10px;font-size:11px;color:#4dd0e1;display:flex;justify-content:space-between;align-items:center}#dola-dia-exchange-modal,#dola-mini-profile-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.84);z-index:2147483647;align-items:center;justify-content:center;padding:16px;direction:rtl}#dola-dia-exchange-modal.open,#dola-mini-profile-modal.open{display:flex}.mini-prof-card{width:100%;max-width:325px;background:linear-gradient(180deg,#1e1e3a 0%,#131326 100%);border:1.5px solid #ffd700;border-radius:20px;padding:16px 14px;text-align:center;box-shadow:0 12px 35px rgba(0,0,0,0.95);position:relative;animation:popMiniCard 0.18s ease-out}@keyframes popMiniCard{from{transform:scale(0.88);opacity:0}to{transform:scale(1);opacity:1}}.dia-inp{width:100%;box-sizing:border-box;background:#0c0c1c;border:1.5px solid #00e5ff;color:#fff;padding:10px;border-radius:12px;font-size:15px;font-weight:bold;text-align:center;margin:8px 0;outline:none}.mini-prof-close{position:absolute;top:10px;left:10px;background:rgba(211,47,47,0.88);color:#fff;border:none;border-radius:50%;width:26px;height:26px;font-size:12px;font-weight:bold;cursor:pointer}.mini-copy-id-btn{display:inline-flex;align-items:center;gap:4px;background:rgba(0,229,255,0.14);border:1px solid #00e5ff;color:#84ffff;font-size:11px;font-weight:bold;padding:4px 12px;border-radius:14px;cursor:pointer;margin-bottom:8px}.mini-stats-row{display:flex;justify-content:center;gap:10px;margin:6px 0 12px 0}.mini-stat-pill{background:#101020;border:1px solid #32325a;padding:5px 12px;border-radius:12px;font-size:12px;font-weight:bold;color:#ffd700}.mini-gift-btn{width:100%;padding:10px;border-radius:12px;border:1px solid #ffd700;background:linear-gradient(90deg,#ff8f00,#ff0055);color:#fff;font-size:13px;font-weight:bold;cursor:pointer;margin-bottom:8px}.mini-admin-box{border-top:1px solid #313158;padding-top:9px;margin-top:4px;display:flex;flex-direction:column;gap:6px}.mini-adm-btn{width:100%;padding:8px;border-radius:10px;border:1px solid #48487a;background:#252545;color:#fff;font-size:12px;font-weight:bold;cursor:pointer}.mini-adm-btn.gold{border-color:#ffd700;color:#ffd700}.mini-adm-btn.red{border-color:#ff5252;color:#ff8a80;background:#361820}#mics-grid{display:grid!important;grid-template-columns:repeat(4,1fr)!important;column-gap:4px!important;row-gap:10px!important;padding:4px 2px!important;align-items:start!important}#mics-grid .mic-seat{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;min-width:0!important;padding:0!important;position:relative!important}#mics-grid .mic-circle{width:100%!important;max-width:82px!important;height:66px!important;border-radius:0!important;background-color:transparent!important;background-image:url("royal_chair.png")!important;background-size:contain!important;background-position:center center!important;background-repeat:no-repeat!important;border:none!important;box-shadow:none!important;animation:none!important;position:relative!important;display:flex!important;align-items:center!important;justify-content:center!important;overflow:visible!important;color:transparent!important;font-size:0!important}#mics-grid .mic-circle.seat-locked::before{content:"🔒";position:absolute;top:52%;left:50%;transform:translate(-50%,-50%);font-size:15px;background:rgba(20,12,18,0.85);border:1px solid #ffd700;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;z-index:3}.chair-occupant-wrap{position:absolute;top:46%;left:50%;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;background:#141428;border:2px solid #ffd700;box-shadow:0 2px 8px rgba(0,0,0,0.85);overflow:hidden;display:flex;align-items:center;justify-content:center;z-index:2}.chair-occupant-wrap.vip-ring-1{border-color:#cd7f32;box-shadow:0 0 8px #cd7f32}.chair-occupant-wrap.vip-ring-2{border-color:#ffffff;box-shadow:0 0 10px #ffffff}.chair-occupant-wrap.vip-ring-3{border-color:#ffd700;box-shadow:0 0 12px #ffd700}.chair-occupant-wrap.vip-ring-4{border-color:#ff0055;box-shadow:0 0 12px #ff0055,0 0 6px #ffd700}.chair-occupant-img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}.chair-occupant-emoji{font-size:20px;line-height:1;color:#fff}#mics-grid .mic-label{font-size:11px!important;font-weight:bold!important;max-width:78px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;margin-top:1px!important;text-align:center!important}#dola-lobby-nav{display:none;position:fixed!important;bottom:0!important;left:0!important;right:0!important;height:68px!important;padding-bottom:8px!important;background:#141426!important;border-top:1px solid #2e2e52!important;z-index:2147483640!important;justify-content:space-around!important;align-items:center!important;box-shadow:0 -4px 18px rgba(0,0,0,0.85)!important}.nav-tab-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#8e8ea8;font-size:12px;font-weight:bold;cursor:pointer;height:100%;line-height:1.35;transition:0.2s}.nav-tab-item.active{color:#ffd700}.nav-tab-item .nav-ico{font-size:20px;margin-bottom:3px}#dola-room-nav{display:none;position:fixed!important;bottom:0!important;left:0!important;right:0!important;height:62px!important;padding-bottom:6px!important;background:#141426!important;border-top:1px solid #2e2e52!important;z-index:2147483640!important;justify-content:space-around!important;align-items:center!important;padding-left:6px!important;padding-right:6px!important;gap:6px!important;box-shadow:0 -4px 18px rgba(0,0,0,0.85)!important}.room-nav-btn{display:flex;align-items:center;justify-content:center;gap:4px;background:#23233e;border:1px solid #383860;color:#fff;padding:8px 11px;border-radius:14px;font-size:12px;font-weight:bold;cursor:pointer;white-space:nowrap}.room-nav-btn.leave-mic-btn{background:#3a1c24;border-color:#ff5252;color:#ff8a80}.room-nav-btn.gift-trigger{background:linear-gradient(90deg,#ff8f00,#ff0055);border-color:#ffd700}.room-nav-btn.game-trigger{background:linear-gradient(90deg,#00b0ff,#2979ff);border-color:#82b1ff}body.dola-pro-ui .gifts-panel{display:none;position:fixed!important;bottom:64px!important;left:8px!important;right:8px!important;z-index:2147483635!important;background:rgba(20,20,38,0.97)!important;border:1.5px solid #ffd700!important;border-radius:16px!important;box-shadow:0 -8px 25px rgba(0,0,0,0.85)!important;padding:10px!important;margin:0!important}body.dola-pro-ui .gifts-panel.drawer-open{display:block!important;animation:drawerSlideUp 0.2s ease-out}@keyframes drawerSlideUp{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}#gifts-drawer-topbar{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #2e2e52;padding-bottom:7px;margin-bottom:8px}.drawer-coins-pill{background:rgba(255,215,0,0.16);border:1px solid #ffd700;color:#ffd700;padding:3px 11px;border-radius:14px;font-size:12px;font-weight:bold}.drawer-close-pill{background:#d32f2f;color:#fff;padding:3px 10px;border-radius:10px;font-size:11px;font-weight:bold;cursor:pointer}body.dola-pro-ui #chat-box{height:215px!important;max-height:37vh!important}body.dola-pro-ui #dola-combo-btn{left:50%!important;right:auto!important;transform:translateX(-50%)!important;bottom:74px!important;z-index:2147483645!important}body.dola-pro-ui.gifts-open #dola-combo-btn{bottom:262px!important}#combo-live-coins{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:148px;min-width:74px;text-align:center;background:rgba(15,15,28,0.35);backdrop-filter:blur(3px);border:1px solid rgba(255,215,0,0.35);color:#ffd700;font-size:12px;font-weight:bold;padding:3px 10px;border-radius:12px;z-index:2147483646;pointer-events:none}body.dola-pro-ui.gifts-open #combo-live-coins{bottom:336px!important}`;
-  document.head.appendChild(style);
-
   const slimTop=document.createElement("div");slimTop.id="dola-slim-top";slimTop.style.display="none";
-  slimTop.innerHTML=`<div class="slim-brand">🎙 Dola VoiceChat</div><div class="slim-coins" onclick="switchLobbyTab('profile')">🪙 <span id="slim-coins-val">0</span> • 💎 <span id="slim-dia-val">0</span></div>`;
+  slimTop.innerHTML='<div class="slim-brand">🎙 Dola VoiceChat</div><div class="slim-coins" onclick="switchLobbyTab(\'profile\')">🪙 <span id="slim-coins-val">0</span> • 💎 <span id="slim-dia-val">0</span></div>';
   document.body.insertBefore(slimTop,document.body.firstChild);
-
-  const comboCoinsHud=document.createElement("div");comboCoinsHud.id="combo-live-coins";comboCoinsHud.innerHTML=`🪙 <span id="combo-coins-val">0</span>`;document.body.appendChild(comboCoinsHud);
 
   const miniProfileModal=document.createElement("div");miniProfileModal.id="dola-mini-profile-modal";
   miniProfileModal.onclick=e=>{if(e.target===miniProfileModal)miniProfileModal.classList.remove("open");};
@@ -28,66 +30,102 @@
   document.body.appendChild(diaExchangeModal);
 
   const lobbyNav=document.createElement("div");lobbyNav.id="dola-lobby-nav";
-  lobbyNav.innerHTML=`<div class="nav-tab-item active" id="ltab-rooms" onclick="switchLobbyTab('rooms')"><span class="nav-ico">🏠</span><span>الغرف</span></div><div class="nav-tab-item" id="ltab-games" onclick="switchLobbyTab('games')"><span class="nav-ico">🎮</span><span>الألعاب</span></div><div class="nav-tab-item" id="ltab-profile" onclick="switchLobbyTab('profile')"><span class="nav-ico">👤</span><span>بروفايل</span></div>`;
+  lobbyNav.innerHTML='<div class="nav-tab-item active" id="ltab-rooms" onclick="switchLobbyTab(\'rooms\')"><span class="nav-ico">🏠</span><span>الغرف</span></div>'+
+    '<div class="nav-tab-item" id="ltab-trend" onclick="switchLobbyTab(\'trend\')"><span class="nav-ico">🏆</span><span>الترند</span></div>'+
+    '<div class="nav-tab-item" id="ltab-games" onclick="switchLobbyTab(\'games\')"><span class="nav-ico">🎮</span><span>الألعاب</span></div>'+
+    '<div class="nav-tab-item" id="ltab-messages" onclick="switchLobbyTab(\'messages\')"><span class="nav-unread-dot" id="dm-unread-dot"></span><span class="nav-ico">💬</span><span>الرسائل</span></div>'+
+    '<div class="nav-tab-item" id="ltab-profile" onclick="switchLobbyTab(\'profile\')"><span class="nav-ico">👤</span><span>بروفايل</span></div>';
   document.body.appendChild(lobbyNav);
 
   const roomNav=document.createElement("div");roomNav.id="dola-room-nav";
-  roomNav.innerHTML=`<div class="room-nav-btn" id="rnav-mic-btn" onclick="triggerRoomMicToggle()">🎤 المايك</div><div class="room-nav-btn leave-mic-btn" id="rnav-leave-mic" style="display:none;" onclick="triggerRoomLeaveSeat()">⬇ نزول</div><div class="room-nav-btn gift-trigger" onclick="toggleGiftsDrawer()">🎁 الهدايا</div><div class="room-nav-btn game-trigger" onclick="toggleRoomGamesDrawer()">🎮 الألعاب</div>`;
+  roomNav.innerHTML='<div class="room-nav-btn" id="rnav-mic-btn" style="display:none;" onclick="triggerRoomMicToggle()">🎤 مفتوح</div>'+
+    '<div class="room-nav-btn leave-mic-btn" id="rnav-leave-mic" style="display:none;" onclick="triggerRoomLeaveSeat()">⬇ نزول</div>'+
+    '<div class="room-nav-btn emoji-trigger" onclick="toggleSeatEmojiPicker()" title="تفاعل إيموجي">😊</div>'+
+    '<div class="room-nav-btn gift-trigger" onclick="toggleGiftsDrawer()">🎁 الهدايا</div>'+
+    '<div class="room-nav-btn game-trigger" onclick="toggleRoomGamesDrawer()">🎮 الألعاب</div>';
   document.body.appendChild(roomNav);
 
-  window.closeDiamondExchangeModal=()=>{
-    const inp=document.getElementById("dia-ex-inp");if(inp)inp.blur();
-    if(document.activeElement)document.activeElement.blur();
-    setTimeout(()=>diaExchangeModal.classList.remove("open"),40);
+  const emojiPickerBar=document.createElement("div");emojiPickerBar.id="dola-emoji-picker-bar";
+  emojiPickerBar.innerHTML=SEAT_REACTIONS.map(em=>'<span class="emoji-pick-item" onclick="sendSeatReaction(\''+em+'\')">'+em+'</span>').join("");
+  document.body.appendChild(emojiPickerBar);
+
+  window.toggleSeatEmojiPicker=function(force){
+    const willOpen=(typeof force==="boolean")?force:!emojiPickerBar.classList.contains("open");
+    if(willOpen){if(typeof toggleGiftsDrawer==="function")toggleGiftsDrawer(false);emojiPickerBar.classList.add("open");}
+    else emojiPickerBar.classList.remove("open");
   };
+
+  function showReactionOverSeat(seatNum,emoji){
+    const seats=document.querySelectorAll("#mics-grid .mic-seat"),target=seats[seatNum-1];if(!target)return;
+    target.querySelectorAll(".seat-reaction-floater").forEach(x=>x.remove());
+    const el=document.createElement("div");el.className="seat-reaction-floater";el.innerText=emoji;target.appendChild(el);
+    setTimeout(()=>el.remove(),2100);
+  }
+
+  window.sendSeatReaction=async function(emoji){
+    emojiPickerBar.classList.remove("open");
+    if(typeof activeRoomId==="undefined"||!activeRoomId)return;
+    if(typeof mySeat==="undefined"||!mySeat){if(typeof showToast==="function")showToast("👆 اصعد على كرسي أولاً لإظهار التفاعل فوقك!");return;}
+    const rId="rx_"+userId+"_"+Date.now();lastSeenReactionId=rId;
+    showReactionOverSeat(Number(mySeat),emoji);
+    await fbSet("rooms/"+activeRoomId+"/last_reaction",{id:rId,seat:Number(mySeat),emoji,uid:String(userId),time:Date.now()}).catch(()=>{});
+  };
+
+  window.closeDiamondExchangeModal=()=>{const inp=document.getElementById("dia-ex-inp");if(inp)inp.blur();if(document.activeElement)document.activeElement.blur();setTimeout(()=>diaExchangeModal.classList.remove("open"),40);};
 
   window.openDiamondExchangeModal=async()=>{
     if(typeof userId==="undefined"||!userId)return;
     const u=(await fbGet("users/"+userId).catch(()=>null))||{};
-    myDiamonds=Math.floor(Number(u.diamonds||0));
-    const maxCoins=Math.floor(myDiamonds/2);
-    diaExchangeModal.innerHTML=`<div class="mini-prof-card" style="border-color:#00e5ff;"><button class="mini-prof-close" onclick="closeDiamondExchangeModal()">✖</button><div style="font-size:28px;margin-bottom:4px;">💎 ➔ 🪙</div><div style="font-size:15px;font-weight:bold;color:#00e5ff;">تحويل الدايموند إلى كوينز</div><div style="font-size:11px;color:#bbb;margin-top:3px;">سعر الصرف: كل <b style="color:#00e5ff;">2 💎 دايموند</b> = <b style="color:#ffd700;">1 🪙 كوينز</b></div><div style="background:#0e0e1e;border:1px solid #353560;border-radius:10px;padding:8px;margin:8px 0;font-size:12px;">رصيدك المتاح: <b style="color:#00e5ff;">${myDiamonds.toLocaleString()} 💎</b> (يعادل <b>${maxCoins.toLocaleString()} 🪙</b>)</div><input type="number" inputmode="numeric" id="dia-ex-inp" class="dia-inp" placeholder="أدخل كمية الدايموند (مثال: 1000)" value="${myDiamonds>=2?myDiamonds:''}" oninput="previewDiamondExchange()"><div id="dia-ex-preview" style="font-size:12px;color:#69f0ae;font-weight:bold;margin-bottom:10px;">ستحصل على: ${maxCoins.toLocaleString()} 🪙 كوينز</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><button type="button" class="pro-w-btn ex" style="padding:10px;" onclick="confirmDiamondExchange()">✅ تحويل الآن</button><button type="button" style="background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;border-radius:11px;font-weight:bold;cursor:pointer;" onclick="closeDiamondExchangeModal()">إلغاء</button></div></div>`;
-    diaExchangeModal.classList.add("open");
-    setTimeout(()=>{const inp=document.getElementById("dia-ex-inp");if(inp)inp.focus();},70);
+    myDiamonds=Math.floor(Number(u.diamonds||0));const maxCoins=Math.floor(myDiamonds/2);
+    diaExchangeModal.innerHTML='<div class="mini-prof-card" style="border-color:#00e5ff;"><button class="mini-prof-close" onclick="closeDiamondExchangeModal()">✖</button><div style="font-size:28px;margin-bottom:4px;">💎 ➔ 🪙</div><div style="font-size:15px;font-weight:bold;color:#00e5ff;">تحويل الدايموند إلى كوينز</div><div style="font-size:11px;color:#bbb;margin-top:3px;">سعر الصرف: كل <b style="color:#00e5ff;">2 💎 دايموند</b> = <b style="color:#ffd700;">1 🪙 كوينز</b></div><div style="background:#0e0e1e;border:1px solid #353560;border-radius:10px;padding:8px;margin:8px 0;font-size:12px;">رصيدك المتاح: <b style="color:#00e5ff;">'+myDiamonds.toLocaleString()+' 💎</b> (يعادل <b>'+maxCoins.toLocaleString()+' 🪙</b>)</div><input type="number" inputmode="numeric" id="dia-ex-inp" class="dia-inp" placeholder="أدخل كمية الدايموند" value="'+(myDiamonds>=2?myDiamonds:'')+'" oninput="previewDiamondExchange()"><div id="dia-ex-preview" style="font-size:12px;color:#69f0ae;font-weight:bold;margin-bottom:10px;">ستحصل على: '+maxCoins.toLocaleString()+' 🪙 كوينز</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><button type="button" class="pro-w-btn ex" style="padding:10px;" onclick="confirmDiamondExchange()">✅ تحويل الآن</button><button type="button" style="background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;border-radius:11px;font-weight:bold;cursor:pointer;" onclick="closeDiamondExchangeModal()">إلغاء</button></div></div>';
+    diaExchangeModal.classList.add("open");setTimeout(()=>{const inp=document.getElementById("dia-ex-inp");if(inp)inp.focus();},70);
   };
 
-  window.previewDiamondExchange=()=>{
-    const val=Math.floor(Number(document.getElementById("dia-ex-inp")?.value||0));
-    const prev=document.getElementById("dia-ex-preview");
-    if(prev)prev.innerText=`ستحصل على: ${Math.max(0,Math.floor(val/2)).toLocaleString()} 🪙 كوينز`;
-  };
+  window.previewDiamondExchange=()=>{const val=Math.floor(Number(document.getElementById("dia-ex-inp")?.value||0)),prev=document.getElementById("dia-ex-preview");if(prev)prev.innerText="ستحصل على: "+Math.max(0,Math.floor(val/2)).toLocaleString()+" 🪙 كوينز";};
 
   window.confirmDiamondExchange=async()=>{
-    const inp=document.getElementById("dia-ex-inp");
-    const reqDia=Math.floor(Number(inp?.value||0));
+    const inp=document.getElementById("dia-ex-inp"),reqDia=Math.floor(Number(inp?.value||0));
     if(reqDia<2)return alert("⚠️ الحد الأدنى للتحويل هو 2 دايموند!");
     const u=(await fbGet("users/"+userId).catch(()=>null))||{};
     const actualDia=Math.floor(Number(u.diamonds||0)),actualCoins=Math.floor(Number(u.coins||0));
-    if(reqDia>actualDia)return alert(`❌ رصيد الدايموند لديك (${actualDia.toLocaleString()} 💎) غير كافٍ!`);
-    const evenDia=reqDia-(reqDia%2),gainedCoins=Math.floor(evenDia/2);
-    const nextDia=actualDia-evenDia,nextCoins=actualCoins+gainedCoins;
+    if(reqDia>actualDia)return alert("❌ رصيد الدايموند لديك غير كافٍ!");
+    const evenDia=reqDia-(reqDia%2),gainedCoins=Math.floor(evenDia/2),nextDia=actualDia-evenDia,nextCoins=actualCoins+gainedCoins;
     closeDiamondExchangeModal();
     await Promise.all([fbSet("users/"+userId+"/diamonds",nextDia),fbSet("users/"+userId+"/coins",nextCoins)]);
-    myDiamonds=nextDia;
-    if(typeof updateCoinsUI==="function")updateCoinsUI(nextCoins);
-    buildProProfileCard();
-    if(typeof showToast==="function")showToast(`✅ تم تحويل ${evenDia.toLocaleString()} 💎 إلى ${gainedCoins.toLocaleString()} 🪙 بنجاح!`);
+    myDiamonds=nextDia;if(typeof updateCoinsUI==="function")updateCoinsUI(nextCoins);buildProProfileCard();
+    if(typeof showToast==="function")showToast("✅ تم تحويل "+evenDia.toLocaleString()+" 💎 إلى "+gainedCoins.toLocaleString()+" 🪙 بنجاح!");
   };
 
   window.requestDiamondCashout=()=>{
-    const uName=(typeof username!=="undefined"&&username)?username:"غير معروف";
-    const uId=(typeof userId!=="undefined"&&userId)?userId:"---";
-    const msg=encodeURIComponent(`مرحباً إدارة Dola VoiceChat، أرغب بطلب سحب أرباح الدايموند:\nالاسم: ${uName}\nرقم الحساب (ID): ${uId}\nرصيد الدايموند الحالي: ${myDiamonds.toLocaleString()} 💎 (يعادل ${Math.floor(myDiamonds/2).toLocaleString()} كوينز)`);
+    if(!myAgencyInfo){alert("🔒 ميزة سحب الأرباح متاحة فقط لأصحاب الوكالات أو الأعضاء المسجلين داخل وكالة معتمدة!\n\nيمكنك تحويل الدايموند إلى كوينز أو الانضمام لإحدى الوكالات لتفعيل السحب.");return;}
+    const uName=(typeof username!=="undefined"&&username)?username:"غير معروف",uId=(typeof userId!=="undefined"&&userId)?userId:"---",agLabel=myAgencyInfo.name||myAgencyInfo.id||"وكالة معتمدة";
+    const msg=encodeURIComponent("مرحباً إدارة Dola VoiceChat، أرغب بطلب سحب أرباح الدايموند:\nالاسم: "+uName+"\nرقم الحساب (ID): "+uId+"\nالوكالة التابع لها: "+agLabel+"\nرصيد الدايموند الحالي: "+myDiamonds.toLocaleString()+" 💎");
     window.open("https"+"://wa."+"me/963945453305?text="+msg,"_blank");
   };
 
-  window.copyDolaUserId=u=>{const c=String(u||"");if(!c)return;if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(c).catch(()=>{});else{const t=document.createElement("textarea");t.value=c;document.body.appendChild(t);t.select();try{document.execCommand("copy");}catch(e){}t.remove();}if(typeof showToast==="function")showToast(`📋 تم نسخ الـ ID: ${c}`);};
+  window.acceptAgencyInvite=async function(){
+    if(!myPendingAgencyInvite||!userId)return;
+    const inv=myPendingAgencyInvite,memberObj={uid:String(userId),uname:String(username||userId),joinedAt:Date.now()};
+    await Promise.all([
+      fbSet("users/"+userId+"/agencyId",inv.agencyId),
+      fbSet("users/"+userId+"/agencyName",inv.agencyName),
+      fbSet("users/"+userId+"/agencyInvite",null),
+      fbSet("rooms/"+inv.agencyId+"/agencyMembers/"+userId,memberObj).catch(()=>{}),
+      fbSet("rooms_directory/"+inv.agencyId+"/agencyMembers/"+userId,memberObj).catch(()=>{})
+    ]);
+    myPendingAgencyInvite=null;myAgencyInfo={id:inv.agencyId,name:inv.agencyName,role:"member"};buildProProfileCard();
+    if(typeof showToast==="function")showToast("👑 مبروك! تم انضمامك إلى ("+inv.agencyName+") وتفعيل سحب الأرباح!");
+  };
+
+  window.declineAgencyInvite=async function(){if(!userId)return;await fbSet("users/"+userId+"/agencyInvite",null).catch(()=>{});myPendingAgencyInvite=null;buildProProfileCard();};
+  window.copyDolaUserId=u=>{const c=String(u||"");if(!c)return;if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(c).catch(()=>{});else{const t=document.createElement("textarea");t.value=c;document.body.appendChild(t);t.select();try{document.execCommand("copy");}catch(e){}t.remove();}if(typeof showToast==="function")showToast("📋 تم نسخ الـ ID: "+c);};
   window.sendGiftToMiniTarget=t=>{miniProfileModal.classList.remove("open");if(typeof selectTarget==="function")selectTarget(String(t));else window.selectedTarget=String(t);window.toggleGiftsDrawer(true);};
+  window.openPrivateChatFromCard=function(tUid,tName){miniProfileModal.classList.remove("open");if(typeof window.openDolaPrivateConversation==="function")window.openDolaPrivateConversation(String(tUid),String(tName||tUid));else alert("💬 جاري تحميل نظام الرسائل الخاصة...");};
 
   function buildIdFrameBadgeHtml(uid,vipLvl,customFrame){
-    if(customFrame){const cls=/^x\d+/i.test(customFrame)?"custom-crest":"custom-std";return `<div class="pro-id-frame-wrap ${cls}"><img class="pro-id-frame-img" src="${customFrame}" alt="ID Frame"><span class="pro-id-text">ID: ${uid}</span></div>`;}
-    if(vipLvl>=1&&vipLvl<=4)return `<div class="pro-id-frame-wrap vip-${vipLvl}"><img class="pro-id-frame-img" src="id_vip${vipLvl}.png" alt="VIP ${vipLvl}"><span class="pro-id-text">ID: ${uid}</span></div>`;
-    return `<div class="pro-id-frame-wrap no-vip"><span class="pro-id-text">ID: ${uid}</span></div>`;
+    if(customFrame){const cls=/^x\d+/i.test(customFrame)?"custom-crest":"custom-std";return '<div class="pro-id-frame-wrap '+cls+'"><img class="pro-id-frame-img" src="'+customFrame+'" alt=""><span class="pro-id-text">ID: '+uid+'</span></div>';}
+    if(vipLvl>=1&&vipLvl<=4)return '<div class="pro-id-frame-wrap vip-'+vipLvl+'"><img class="pro-id-frame-img" src="id_vip'+vipLvl+'.png" alt=""><span class="pro-id-text">ID: '+uid+'</span></div>';
+    return '<div class="pro-id-frame-wrap no-vip"><span class="pro-id-text">ID: '+uid+'</span></div>';
   }
 
   window.openSpeakerMiniProfile=async function(seatNum,occ){
@@ -112,13 +150,19 @@
     const rawVip=isSelf?myCurrentVip:(uInfo?Number(uInfo.vip??uInfo.vipLevel??occ.vip??0):Number(occ.vip??0)),rawExp=uInfo?Number(uInfo.vipExpire??uInfo.vipExpiry??0):0;
     const activeVip=(rawVip>0&&(!rawExp||Date.now()<=rawExp))?rawVip:0,customFrame=isSelf?myCustomIdFrame:((uInfo&&typeof uInfo.customIdFrame==="string")?uInfo.customIdFrame.trim():"");
     const targetIsSuper=(String(tName).trim().toLowerCase()==="hamooda"||tUid==="111111"),targetIsOwner=targetIsSuper||(roomObj&&String(roomObj.ownerId)===tUid)||(roomObj&&roomObj.owner&&String(roomObj.owner).trim().toLowerCase()===String(tName).trim().toLowerCase()),targetIsMod=!!(roomObj&&roomObj.mods&&roomObj.mods[tUid]);
+    const safeName=tName.replace(/'/g,"");
+
+    const primaryActionHtml=isSelf
+      ?'<button class="mini-gift-btn" style="margin-bottom:8px;" onclick="sendGiftToMiniTarget(\''+tUid+'\')">🎁 أرسل هدية لنفسي</button>'
+      :'<div class="mini-actions-row"><button class="mini-gift-btn" onclick="sendGiftToMiniTarget(\''+tUid+'\')">🎁 إرسال هدية</button><button class="mini-dm-btn" onclick="openPrivateChatFromCard(\''+tUid+'\',\''+safeName+'\')">💬 رسالة خاصة</button></div>';
+
     let bottomActionHtml="";
-    if(isSelf)bottomActionHtml=`<div class="mini-admin-box"><button class="mini-adm-btn red" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open'); triggerRoomLeaveSeat();">⬇️ النزول من الكرسي</button></div>`;
+    if(isSelf)bottomActionHtml='<div class="mini-admin-box"><button class="mini-adm-btn red" onclick="document.getElementById(\'dola-mini-profile-modal\').classList.remove(\'open\'); triggerRoomLeaveSeat();">⬇️ النزول من الكرسي</button></div>';
     else if(canManage&&!targetIsOwner){
-      const modBtn=ownerMode?(targetIsMod?`<button class="mini-adm-btn red" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open'); if(window.raRemoveModerator) raRemoveModerator('${tUid}')">❌ سحب الإشراف من الغرفة</button>`:`<button class="mini-adm-btn gold" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open'); if(window.raAddModerator) raAddModerator('${tUid}', '${tName.replace(/'/g,"")}')">⭐ تعيين مشرف بالغرفة</button>`):"";
-      bottomActionHtml=`<div class="mini-admin-box">${modBtn}<button class="mini-adm-btn" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open'); if(window.raKickFromSeat) raKickFromSeat(${seatNum})">⬇ إنزال من الكرسي</button><button class="mini-adm-btn red" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open'); if(window.raKickFromRoom) raKickFromRoom('${tUid}', '${tName.replace(/'/g,"")}', ${seatNum})">🚫 طرد من الغرفة</button></div>`;
+      const modBtn=ownerMode?(targetIsMod?'<button class="mini-adm-btn red" onclick="document.getElementById(\'dola-mini-profile-modal\').classList.remove(\'open\'); if(window.raRemoveModerator) raRemoveModerator(\''+tUid+'\')">❌ سحب الإشراف من الغرفة</button>':'<button class="mini-adm-btn gold" onclick="document.getElementById(\'dola-mini-profile-modal\').classList.remove(\'open\'); if(window.raAddModerator) raAddModerator(\''+tUid+'\', \''+safeName+'\')">⭐ تعيين مشرف بالغرفة</button>'):"";
+      bottomActionHtml='<div class="mini-admin-box">'+modBtn+'<button class="mini-adm-btn" onclick="document.getElementById(\'dola-mini-profile-modal\').classList.remove(\'open\'); if(window.raKickFromSeat) raKickFromSeat('+seatNum+')">⬇ إنزال من الكرسي</button><button class="mini-adm-btn red" onclick="document.getElementById(\'dola-mini-profile-modal\').classList.remove(\'open\'); if(window.raKickFromRoom) raKickFromRoom(\''+tUid+'\', \''+safeName+'\', '+seatNum+')">🚫 طرد من الغرفة</button></div>';
     }
-    miniProfileModal.innerHTML=`<div class="mini-prof-card"><button class="mini-prof-close" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open')">✖</button><div class="pro-avatar-ring" style="width:76px;height:76px;"><img class="pro-avatar-img" src="${finalPhoto}" alt=""></div><div class="pro-uname-row"><span>${tName} ${targetIsMod?"🛡️":""}</span><span class="pro-lvl-pill">مستوى ${lvlInfo.lvl||1}</span></div>${buildIdFrameBadgeHtml(tUid,activeVip,customFrame)}<div class="mini-copy-id-btn" onclick="copyDolaUserId('${tUid}')">📋 نسخ ID (${tUid})</div><div class="mini-stats-row"><div class="mini-stat-pill">الكرسي #${seatNum}</div><div class="mini-stat-pill">${heartsTxt}</div></div><button class="mini-gift-btn" onclick="sendGiftToMiniTarget('${tUid}')">🎁 ${isSelf?"أرسل هدية لنفسي":"أرسل هدية له"}</button>${bottomActionHtml}</div>`;
+    miniProfileModal.innerHTML='<div class="mini-prof-card"><button class="mini-prof-close" onclick="document.getElementById(\'dola-mini-profile-modal\').classList.remove(\'open\')">✖</button><div class="pro-avatar-ring" style="width:76px;height:76px;"><img class="pro-avatar-img" src="'+finalPhoto+'" alt=""></div><div class="pro-uname-row"><span>'+tName+' '+(targetIsMod?"🛡️":"")+'</span><span class="pro-lvl-pill">مستوى '+(lvlInfo.lvl||1)+'</span></div>'+buildIdFrameBadgeHtml(tUid,activeVip,customFrame)+'<div class="mini-copy-id-btn" onclick="copyDolaUserId(\''+tUid+'\')">📋 نسخ ID ('+tUid+')</div><div class="mini-stats-row"><div class="mini-stat-pill">الكرسي #'+seatNum+'</div><div class="mini-stat-pill">'+heartsTxt+'</div></div>'+primaryActionHtml+bottomActionHtml+'</div>';
     miniProfileModal.classList.add("open");
   };
 
@@ -131,7 +175,20 @@
     const xpVal=(typeof currentXP!=="undefined")?Number(currentXP||0):0,cVal=(typeof currentCoins!=="undefined")?Number(currentCoins||0):0;
     const lvlInfo=(typeof getLevelInfo==="function")?getLevelInfo(xpVal):{lvl:1,nextMax:100};
     const photoSrc=myProfilePhoto||loadPhotoFromStorage(uId)||DEFAULT_AVATAR_SVG;
-    card.innerHTML=`<div class="pro-avatar-ring"><img id="dola-pro-avatar-img" class="pro-avatar-img" src="${photoSrc}" alt="Avatar"></div><input type="file" id="dola-avatar-file-inp" accept="image/*" style="display:none;" onchange="handleProfilePhotoUpload(this)"><div class="pro-upload-avatar-btn" onclick="document.getElementById('dola-avatar-file-inp').click()">📷 تغيير صورة البروفايل</div><div class="pro-uname-row"><span>${uName}</span><span class="pro-lvl-pill">مستوى ${lvlInfo.lvl||1}</span></div>${buildIdFrameBadgeHtml(uId,myCurrentVip,myCustomIdFrame)}<div class="pro-wallet-grid"><div class="pro-wallet-box"><div style="font-size:10px;color:#aaa;">رصيد الشراء والطش</div><div style="font-size:14px;font-weight:bold;color:#ffd700;margin-top:2px;">🪙 ${Math.floor(cVal).toLocaleString()}</div></div><div class="pro-wallet-box dia"><div style="font-size:10px;color:#84ffff;">محفظة الأرباح (2💎=1🪙)</div><div style="font-size:14px;font-weight:bold;color:#00e5ff;margin-top:2px;">💎 ${Math.floor(myDiamonds).toLocaleString()}</div></div></div><div class="pro-wallet-actions"><button type="button" class="pro-w-btn ex" onclick="openDiamondExchangeModal()">🔄 تحويل إلى كوينز</button><button type="button" class="pro-w-btn wd" onclick="requestDiamondCashout()">💸 طلب سحب الأرباح</button></div><div class="pro-xp-bar-wrap"><span>⭐ نقاط الخبرة: <b>${xpVal.toLocaleString()}</b></span><span>المستوى القادم: <b>${Number(lvlInfo.nextMax||100).toLocaleString()}</b></span></div>`;
+
+    const agencyHtml=myAgencyInfo
+      ?'<div class="pro-agency-badge">👑 '+(myAgencyInfo.role==="owner"?"صاحب وكالة":"عضو وكالة")+': '+myAgencyInfo.name+'</div>'
+      :'<div class="pro-agency-badge none">👤 حساب مستقل (غير مسجل في وكالة)</div>';
+
+    const inviteHtml=myPendingAgencyInvite
+      ?'<div class="pro-invite-banner"><div style="font-size:12px;font-weight:bold;color:#ffd700;margin-bottom:4px;">📩 دعوة انضمام إلى وكالة!</div><div style="font-size:11px;color:#fff;margin-bottom:8px;">دعاك <b>'+(myPendingAgencyInvite.inviterName||"صاحب الوكالة")+'</b> للانضمام إلى <b>'+myPendingAgencyInvite.agencyName+'</b> وتفعيل سحب الأرباح.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button type="button" class="pro-w-btn wd" onclick="acceptAgencyInvite()">✅ قبول الانضمام</button><button type="button" style="background:#3a1c24;border:1px solid #ff5252;color:#ff8a80;border-radius:10px;font-weight:bold;font-size:11px;cursor:pointer;" onclick="declineAgencyInvite()">رفض</button></div></div>'
+      :"";
+
+    const withdrawBtnHtml=myAgencyInfo
+      ?'<button type="button" class="pro-w-btn wd" onclick="requestDiamondCashout()">💸 طلب سحب الأرباح</button>'
+      :'<button type="button" class="pro-w-btn wd-locked" onclick="requestDiamondCashout()">🔒 السحب للوكالات فقط</button>';
+
+    card.innerHTML='<div class="pro-avatar-ring"><img id="dola-pro-avatar-img" class="pro-avatar-img" src="'+photoSrc+'" alt="Avatar"></div><input type="file" id="dola-avatar-file-inp" accept="image/*" style="display:none;" onchange="handleProfilePhotoUpload(this)"><div class="pro-upload-avatar-btn" onclick="document.getElementById(\'dola-avatar-file-inp\').click()">📷 تغيير صورة البروفايل</div><div class="pro-uname-row"><span>'+uName+'</span><span class="pro-lvl-pill">مستوى '+(lvlInfo.lvl||1)+'</span></div>'+agencyHtml+inviteHtml+buildIdFrameBadgeHtml(uId,myCurrentVip,myCustomIdFrame)+'<div class="pro-wallet-grid"><div class="pro-wallet-box"><div style="font-size:10px;color:#aaa;">رصيد الشراء والطش</div><div style="font-size:14px;font-weight:bold;color:#ffd700;margin-top:2px;">🪙 '+Math.floor(cVal).toLocaleString()+'</div></div><div class="pro-wallet-box dia"><div style="font-size:10px;color:#84ffff;">محفظة الأرباح (2💎=1🪙)</div><div style="font-size:14px;font-weight:bold;color:#00e5ff;margin-top:2px;">💎 '+Math.floor(myDiamonds).toLocaleString()+'</div></div></div><div class="pro-wallet-actions"><button type="button" class="pro-w-btn ex" onclick="openDiamondExchangeModal()">🔄 تحويل إلى كوينز</button>'+withdrawBtnHtml+'</div><div class="pro-xp-bar-wrap"><span>⭐ نقاط الخبرة: <b>'+xpVal.toLocaleString()+'</b></span><span>المستوى القادم: <b>'+Number(lvlInfo.nextMax||100).toLocaleString()+'</b></span></div>';
   }
 
   window.handleProfilePhotoUpload=function(inputEl){
@@ -164,13 +221,26 @@
     try{
       if(typeof userId==="undefined"||!userId||typeof fbGet!=="function")return;
       if(!myProfilePhoto){const c=loadPhotoFromStorage(userId);if(c)myProfilePhoto=c;}
-      const u=(await fbGet("users/"+userId))||{};
-      if(u.photoUrl&&u.photoUrl!==myProfilePhoto){myProfilePhoto=u.photoUrl;savePhotoToStorage(userId,u.photoUrl);}
-      myDiamonds=Math.floor(Number(u.diamonds||0));
-      myCustomIdFrame=(typeof u.customIdFrame==="string"&&u.customIdFrame.trim())?u.customIdFrame.trim():"";
-      const rawVip=Number(u.vip??u.vipLevel??0),rawExp=Number(u.vipExpire??u.vipExpiry??0);
-      myCurrentVip=(rawVip>0&&(!rawExp||Date.now()<=rawExp))?rawVip:0;
-      buildProProfileCard();
+      const[u,dirRooms]=await Promise.all([fbGet("users/"+userId).catch(()=>null),fbGet("rooms_directory").catch(()=>null)]);
+      if(u){
+        if(u.photoUrl&&u.photoUrl!==myProfilePhoto){myProfilePhoto=u.photoUrl;savePhotoToStorage(userId,u.photoUrl);}
+        myDiamonds=Math.floor(Number(u.diamonds||0));
+        myCustomIdFrame=(typeof u.customIdFrame==="string"&&u.customIdFrame.trim())?u.customIdFrame.trim():"";
+        const rawVip=Number(u.vip??u.vipLevel??0),rawExp=Number(u.vipExpire??u.vipExpiry??0);
+        myCurrentVip=(rawVip>0&&(!rawExp||Date.now()<=rawExp))?rawVip:0;
+        myPendingAgencyInvite=(u.agencyInvite&&u.agencyInvite.agencyId)?u.agencyInvite:null;
+      }
+      let foundAgency=null;
+      if(dirRooms&&typeof dirRooms==="object"){
+        for(const[rId,r]of Object.entries(dirRooms)){
+          if(r&&r.isAgency===true){
+            if(String(r.ownerId||"")===String(userId)||(username&&String(r.owner||"").toLowerCase()===String(username).toLowerCase())){foundAgency={id:rId,name:r.name||rId,role:"owner"};break;}
+            if(r.agencyMembers&&r.agencyMembers[String(userId)]){foundAgency={id:rId,name:r.name||rId,role:"member"};break;}
+          }
+        }
+      }
+      if(!foundAgency&&u&&u.agencyId)foundAgency={id:u.agencyId,name:u.agencyName||u.agencyId,role:"member"};
+      myAgencyInfo=foundAgency;buildProProfileCard();
     }catch(e){}
   }
 
@@ -182,15 +252,15 @@
       if(occ&&occ.uid){
         const vipLvl=(occ.vip&&occ.vip>=1&&occ.vip<=4)?occ.vip:0,photo=occ.photoUrl||loadPhotoFromStorage(occ.uid)||"";
         if(occ.photoUrl)savePhotoToStorage(occ.uid,occ.photoUrl);
-        const ringCls=vipLvl>0?`vip-ring-${vipLvl}`:"";
+        const ringCls=vipLvl>0?("vip-ring-"+vipLvl):"";
         if(existing){
-          existing.className=`chair-occupant-wrap ${ringCls}`;
+          existing.className="chair-occupant-wrap "+ringCls;
           const imgNode=existing.querySelector("img");
-          if(photo){if(!imgNode||imgNode.src!==photo)existing.innerHTML=`<img class="chair-occupant-img" src="${photo}" alt="">`;}
-          else if(imgNode)existing.innerHTML=`<span class="chair-occupant-emoji">${occ.avatar||"👤"}</span>`;
+          if(photo){if(!imgNode||imgNode.src!==photo)existing.innerHTML='<img class="chair-occupant-img" src="'+photo+'" alt="">';}
+          else if(imgNode)existing.innerHTML='<span class="chair-occupant-emoji">'+(occ.avatar||"👤")+'</span>';
         }else{
-          const wrap=document.createElement("div");wrap.className=`chair-occupant-wrap ${ringCls}`;
-          wrap.innerHTML=photo?`<img class="chair-occupant-img" src="${photo}" alt="">`:`<span class="chair-occupant-emoji">${occ.avatar||"👤"}</span>`;
+          const wrap=document.createElement("div");wrap.className="chair-occupant-wrap "+ringCls;
+          wrap.innerHTML=photo?'<img class="chair-occupant-img" src="'+photo+'" alt="">':'<span class="chair-occupant-emoji">'+(occ.avatar||"👤")+'</span>';
           circle.appendChild(wrap);
         }
         if(!photo&&typeof fbGet==="function"&&userPhotosCache[occ.uid]===undefined){
@@ -236,16 +306,22 @@
   const giftsPanel=document.querySelector(".gifts-panel");
   if(giftsPanel&&!document.getElementById("gifts-drawer-topbar")){
     const tb=document.createElement("div");tb.id="gifts-drawer-topbar";
-    tb.innerHTML=`<div class="drawer-coins-pill">🪙 رصيدك: <span id="drawer-coins-val">0</span></div><span style="font-size:12px;color:#ffd700;font-weight:bold;">🎁 صندوق الهدايا</span><div class="drawer-close-pill" onclick="toggleGiftsDrawer(false)">إغلاق ✖</div>`;
+    tb.innerHTML='<div class="drawer-coins-pill">🪙 رصيدك: <span id="drawer-coins-val">0</span></div><span style="font-size:12px;color:#ffd700;font-weight:bold;">🎁 صندوق الهدايا</span><div class="drawer-close-pill" onclick="toggleGiftsDrawer(false)">إغلاق ✖</div>';
     giftsPanel.insertBefore(tb,giftsPanel.firstChild);
   }
 
-  function updateTabHighlight(tab){currentLobbyTab=tab;["rooms","games","profile"].forEach(t=>{const el=document.getElementById("ltab-"+t);if(el)el.className=(t===tab)?"nav-tab-item active":"nav-tab-item";});document.body.classList.remove("tab-rooms","tab-games","tab-profile");document.body.classList.add("tab-"+tab);}
+  function updateTabHighlight(tab){
+    currentLobbyTab=tab;
+    ["rooms","trend","games","messages","profile"].forEach(t=>{const el=document.getElementById("ltab-"+t);if(el)el.className=(t===tab)?"nav-tab-item active":"nav-tab-item";});
+    document.body.classList.remove("tab-rooms","tab-trend","tab-games","tab-messages","tab-profile");
+    document.body.classList.add("tab-"+tab);
+  }
 
   window.toggleGiftsDrawer=function(forceState){
     const panel=document.querySelector(".gifts-panel");if(!panel)return;
     const willOpen=(typeof forceState==="boolean")?forceState:!panel.classList.contains("drawer-open");
     if(willOpen){
+      emojiPickerBar.classList.remove("open");
       const gMod=document.getElementById("games-modal");if(gMod&&gMod.style.display==="block"&&typeof toggleGamesModal==="function")toggleGamesModal(false);
       panel.classList.add("drawer-open");document.body.classList.add("gifts-open");
       const dCoins=document.getElementById("drawer-coins-val");if(dCoins&&typeof currentCoins!=="undefined")dCoins.innerText=currentCoins;
@@ -254,12 +330,13 @@
   };
 
   window.toggleRoomGamesDrawer=function(){
+    emojiPickerBar.classList.remove("open");
     const gMod=document.getElementById("games-modal"),isOpen=gMod&&(gMod.style.display==="block"||gMod.style.display==="flex");
     if(isOpen){if(typeof toggleGamesModal==="function")toggleGamesModal(false);else if(gMod)gMod.style.display="none";}
     else{toggleGiftsDrawer(false);if(typeof toggleGamesModal==="function")toggleGamesModal(true);else if(gMod)gMod.style.display="block";}
   };
 
-  window.triggerRoomMicToggle=function(){if(typeof mySeat==="undefined"||!mySeat){if(typeof showToast==="function")showToast("👆 اضغط على أي كرسي فارغ للصعود أولاً!");return;}if(typeof toggleMute==="function")toggleMute();};
+  window.triggerRoomMicToggle=function(){if(typeof mySeat==="undefined"||!mySeat)return;if(typeof toggleMute==="function")toggleMute();};
   window.triggerRoomLeaveSeat=async function(){
     if(typeof mySeat==="undefined"||!mySeat)return;
     if(typeof leaveMic==="function"){await leaveMic();return;}
@@ -270,35 +347,52 @@
 
   window.switchLobbyTab=function(tab){
     updateTabHighlight(tab);
+    if(typeof window.toggleTrendView==="function")window.toggleTrendView(tab==="trend");
+    if(typeof window.toggleMessagesView==="function")window.toggleMessagesView(tab==="messages");
     if(tab==="rooms"){if(typeof toggleProfileModal==="function")toggleProfileModal(false);if(typeof toggleGamesModal==="function")toggleGamesModal(false);if(typeof loadRoomsList==="function"){try{loadRoomsList();}catch(e){}}}
+    else if(tab==="trend"||tab==="messages"){if(typeof toggleProfileModal==="function")toggleProfileModal(false);if(typeof toggleGamesModal==="function")toggleGamesModal(false);}
     else if(tab==="games"){if(typeof toggleProfileModal==="function")toggleProfileModal(false);if(typeof toggleGamesModal==="function")toggleGamesModal(true);}
     else if(tab==="profile"){if(typeof toggleGamesModal==="function")toggleGamesModal(false);if(typeof toggleProfileModal==="function")toggleProfileModal(true);buildProProfileCard();syncMyProfileData();}
     window.scrollTo({top:0,behavior:"smooth"});
   };
 
-  setInterval(()=>{
+  setInterval(async()=>{
     try{
       const isLoggedIn=(typeof userId!=="undefined"&&!!userId),inRoom=(typeof activeRoomId!=="undefined"&&!!activeRoomId);
-      if(!isLoggedIn){document.body.classList.remove("dola-pro-ui","in-room","gifts-open","tab-rooms","tab-games","tab-profile");slimTop.style.display="none";lobbyNav.style.display="none";roomNav.style.display="none";comboCoinsHud.style.display="none";return;}
+      if(!isLoggedIn){document.body.classList.remove("dola-pro-ui","in-room","gifts-open","tab-rooms","tab-trend","tab-games","tab-messages","tab-profile");slimTop.style.display="none";lobbyNav.style.display="none";roomNav.style.display="none";return;}
       document.body.classList.add("dola-pro-ui");
-      if(Date.now()-lastPhotoFetchTime>15000){lastPhotoFetchTime=Date.now();syncMyProfileData();}
+      if(Date.now()-lastPhotoFetchTime>14000){lastPhotoFetchTime=Date.now();syncMyProfileData();}
       if(typeof currentCoins!=="undefined"){
         const ce=document.getElementById("slim-coins-val");if(ce)ce.innerText=currentCoins;
         const de=document.getElementById("slim-dia-val");if(de)de.innerText=myDiamonds;
         const dc=document.getElementById("drawer-coins-val");if(dc)dc.innerText=currentCoins;
-        const cc=document.getElementById("combo-coins-val");if(cc)cc.innerText=currentCoins;
       }
       if(inRoom){
         document.body.classList.add("in-room");slimTop.style.display="none";lobbyNav.style.display="none";roomNav.style.display="flex";decorateChairsWithOccupants();
-        const cb=document.getElementById("dola-combo-btn");comboCoinsHud.style.display=(cb&&cb.style.display==="flex")?"block":"none";
+        const rIdNow=String(activeRoomId);
+        if(trackedRoomForReaction!==rIdNow){trackedRoomForReaction=rIdNow;lastSeenReactionId="";}
+        fbGet("rooms/"+rIdNow+"/last_reaction").then(rx=>{
+          if(rx&&rx.id&&rx.id!==lastSeenReactionId){
+            lastSeenReactionId=rx.id;
+            const isFresh=!rx.time||(Date.now()-Number(rx.time)<5000);
+            if(isFresh&&String(rx.uid||"")!==String(userId)&&rx.seat&&rx.emoji)showReactionOverSeat(Number(rx.seat),rx.emoji);
+          }
+        }).catch(()=>{});
         const mb=document.getElementById("rnav-mic-btn"),lb=document.getElementById("rnav-leave-mic");
-        if(mb&&lb){if(typeof mySeat!=="undefined"&&mySeat){mb.innerText=(typeof isMuted!=="undefined"&&isMuted)?"🔇 مكتوم":"🎤 مفتوح";mb.style.borderColor=(typeof isMuted!=="undefined"&&isMuted)?"#ff5252":"#00e676";lb.style.display="flex";}else{mb.innerText="🎤 اصعد مايك";mb.style.borderColor="#383860";lb.style.display="none";}}
+        if(mb&&lb){
+          if(typeof mySeat!=="undefined"&&mySeat){
+            mb.style.display="flex";
+            mb.innerText=(typeof isMuted!=="undefined"&&isMuted)?"🔇 مكتوم":"🎤 مفتوح";
+            mb.style.borderColor=(typeof isMuted!=="undefined"&&isMuted)?"#ff5252":"#00e676";
+            lb.style.display="flex";
+          }else{mb.style.display="none";lb.style.display="none";}
+        }
       }else{
-        document.body.classList.remove("in-room","gifts-open");slimTop.style.display="flex";lobbyNav.style.display="flex";roomNav.style.display="none";comboCoinsHud.style.display="none";miniProfileModal.classList.remove("open");toggleGiftsDrawer(false);
+        document.body.classList.remove("in-room","gifts-open");slimTop.style.display="flex";lobbyNav.style.display="flex";roomNav.style.display="none";emojiPickerBar.classList.remove("open");miniProfileModal.classList.remove("open");toggleGiftsDrawer(false);
         const gMod=document.getElementById("games-modal"),pMod=document.getElementById("profile-modal");
         const gOpen=gMod&&gMod.style.display==="block",pOpen=pMod&&pMod.style.display==="block";
         if(pOpen&&!document.getElementById("dola-pro-profile-card"))buildProProfileCard();
-        if(!gOpen&&!pOpen&&currentLobbyTab!=="rooms")updateTabHighlight("rooms");
+        if(!gOpen&&!pOpen&&currentLobbyTab!=="rooms"&&currentLobbyTab!=="trend"&&currentLobbyTab!=="messages")updateTabHighlight("rooms");
       }
     }catch(e){}
   },300);
