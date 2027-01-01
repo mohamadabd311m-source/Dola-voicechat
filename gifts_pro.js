@@ -1,10 +1,10 @@
-// Dola VoiceChat - Pro Gifts + 4 Tabs + Broadcast Video Stage + Agency Tracker (v21)
+// Dola VoiceChat - Pro Gifts + Diamonds Economy + 5x/10x/100x/1000x Strips (v22)
 (function(){
-  let seatHearts={},prevSeatOccupants={},sendAllMode=false,giftQty=1,comboCount=0,comboTimer=null,lastComboPayload=null,activeComboMsgKey=null,chatUpdateDebounceTimer=null,lastSeenAnimStamp="",lastSeenVideoId="",trackedRoomForVideo="",chatFilterMode="all",currentGiftTab="general",liveCoins=null,liveXp=null,pendingQueueCount=0,syncQueue=Promise.resolve(),lastFirebaseSyncTime=0,customVideoGifts=[],thumbCache={},myUserMeta={vip:0,xp:0},lastMetaSync=0,videoStageFailsafe=null;
+  let seatHearts={},prevSeatOccupants={},sendAllMode=false,giftQty=1,comboCount=0,comboTimer=null,lastComboPayload=null,activeComboMsgKey=null,chatUpdateDebounceTimer=null,lastSeenAnimStamp="",lastSeenVideoId="",trackedRoomForVideo="",chatFilterMode="all",currentGiftTab="general",liveCoins=null,liveXp=null,liveDiamonds=null,pendingQueueCount=0,syncQueue=Promise.resolve(),lastFirebaseSyncTime=0,customVideoGifts=[],thumbCache={},myUserMeta={vip:0,xp:0},lastMetaSync=0,videoStageFailsafe=null;
   const GIFTS_CATALOG=[{name:"وردة",icon:"🌹",price:10},{name:"قلب",icon:"💖",price:50},{name:"تاج",icon:"👑",price:100},{name:"سيارة",icon:"🏎️",price:500}];
   const DEFAULT_VIDEO_THUMB="data:image/svg+xml;utf8,"+encodeURIComponent('<svg xmlns="http://w3.org" viewBox="0 0 80 80"><rect width="80" height="80" rx="14" fill="#1e1838"/><polygon points="32,24 56,40 32,56" fill="#ffd700"/></svg>');
   const style=document.createElement("style");
-  style.textContent=`.heart-counter-badge{background:linear-gradient(90deg,#ff1744,#d500f9);color:#fff;font-size:10px;font-weight:bold;padding:2px 8px;border-radius:10px;margin-top:3px;box-shadow:0 2px 6px rgba(255,23,68,0.55);display:inline-flex;align-items:center;justify-content:center;gap:3px}.target-pill.all-pill{background:linear-gradient(90deg,#ff8f00,#ff0055)!important;color:#fff!important;border:1.5px solid #ffd700!important;font-weight:bold!important;flex-shrink:0!important}.target-pill.all-pill.active{box-shadow:0 0 12px #ffd700!important;transform:scale(1.05)}#dola-chat-filter-bar{display:flex;justify-content:flex-end;gap:6px;margin-bottom:5px}.chat-filter-pill{background:rgba(20,20,38,0.72);border:1px solid rgba(255,255,255,0.16);color:#bbb;font-size:11px;font-weight:bold;padding:3px 10px;border-radius:12px;cursor:pointer;user-select:none}.chat-filter-pill.active{background:linear-gradient(90deg,#ff8f00,#ff0055);border-color:#ffd700;color:#fff}#chat-box.only-chat .gift-log{display:none!important}.personal-win-floater{position:fixed;left:50%;bottom:185px;transform:translateX(-50%) translateY(0) scale(0.85);background:rgba(12,28,20,0.85);border:1px solid #00e676;color:#69f0ae;font-size:14px;font-weight:bold;padding:4px 12px;border-radius:16px;box-shadow:0 4px 14px rgba(0,230,118,0.35);z-index:2147483647!important;pointer-events:none;white-space:nowrap;opacity:0;transition:transform 0.9s ease,opacity 0.9s ease}.personal-win-floater.show{opacity:1;transform:translateX(-50%) translateY(-48px) scale(1.08)}#dola-gift-cat-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:5px 0}.gcat-tab-btn{background:#181830;border:1px solid #353560;color:#bbb;font-size:11px;font-weight:bold;padding:5px 2px;border-radius:9px;text-align:center;cursor:pointer;user-select:none}.gcat-tab-btn.active{background:linear-gradient(90deg,#ffd700,#ff8f00);border-color:#fff;color:#000}#dola-custom-vgifts-grid{display:none;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px;max-height:145px;overflow-y:auto}#dola-custom-vgifts-grid.active{display:grid}.vgift-card{background:#191934;border:1px solid #3e3e6e;border-radius:11px;padding:6px 4px;text-align:center;cursor:pointer;position:relative;user-select:none}.vgift-card:active{transform:scale(0.95)}.vgift-card.locked{opacity:0.65;border-color:#555}.vgift-thumb-box{width:42px;height:42px;margin:0 auto 4px auto;border-radius:9px;overflow:hidden;position:relative;border:1px solid #ffd700;background:#0d0d1a}.vgift-thumb-box img{width:100%;height:100%;object-fit:cover;display:block}.vgift-play-tag{position:absolute;bottom:1px;right:1px;background:rgba(0,0,0,0.75);color:#ffd700;font-size:8px;padding:0 3px;border-radius:4px}.vgift-lock-overlay{position:absolute;inset:0;background:rgba(10,10,20,0.82);border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#ffd700;font-size:10px;font-weight:bold}#dola-qty-bar{display:flex!important;align-items:center;justify-content:space-between;gap:5px;margin:5px 0 6px 0;padding:4px;background:rgba(14,14,28,0.94);border:1px solid #35355e;border-radius:12px;width:100%;box-sizing:border-box}.qty-pill-btn{flex:1;padding:5px 4px;border-radius:8px;border:1px solid #3c3c66;background:#1e1e38;color:#ccc;font-size:12px;font-weight:bold;text-align:center;cursor:pointer;user-select:none}.qty-pill-btn.active{background:linear-gradient(90deg,#ff8f00,#ff0055);border-color:#ffd700;color:#fff}#dola-video-gift-stage{display:none;position:fixed;top:43%;left:50%;transform:translate(-50%,-50%);width:92vw;max-width:410px;background:#000;border:2px solid #ffd700;border-radius:18px;box-shadow:0 0 28px rgba(255,215,0,0.75),0 0 50px rgba(255,0,85,0.45);z-index:2147483630;overflow:hidden;animation:stageGlowPulse 1.4s infinite alternate}#dola-video-gift-stage.open{display:block}@keyframes stageGlowPulse{from{box-shadow:0 0 18px rgba(255,215,0,0.65)}to{box-shadow:0 0 34px rgba(255,215,0,0.98),0 0 16px #ff0055}}.vstage-topbar{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(180deg,rgba(0,0,0,0.65) 0%,rgba(0,0,0,0) 100%);padding:7px 9px;direction:rtl;pointer-events:none}.vstage-caption-pill{background:rgba(15,15,28,0.42);backdrop-filter:blur(4px);border:1px solid rgba(255,215,0,0.32);border-radius:12px;padding:2px 9px;font-size:10.5px;font-weight:bold;color:#ffd700;text-shadow:0 1px 4px rgba(0,0,0,0.95);max-width:78%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vstage-close-btn{pointer-events:auto;background:rgba(20,20,35,0.52);backdrop-filter:blur(4px);color:#fff;border:1px solid rgba(255,255,255,0.28);border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;cursor:pointer;padding:0;box-shadow:0 2px 6px rgba(0,0,0,0.6)}.vstage-close-btn:active{transform:scale(0.9);background:rgba(211,47,47,0.85)}#dola-stage-video-el{width:100%;max-height:46vh;object-fit:contain;background:#000;display:block}#dola-combo-wrap{position:fixed!important;bottom:85px!important;left:50%!important;transform:translate3d(-50%,0,0)!important;display:none;flex-direction:column;align-items:center;gap:6px;z-index:2147483645!important;transition:transform 0.22s ease-out!important}#dola-combo-wrap.above-drawer{transform:translate3d(-50%,-255px,0)!important}#dola-combo-coins-pill{background:rgba(15,15,30,0.58);backdrop-filter:blur(4px);border:1px solid rgba(255,215,0,0.5);color:#ffd700;font-size:12px;font-weight:bold;padding:3px 12px;border-radius:20px;pointer-events:none}#dola-pro-combo-circle{width:76px;height:76px;border-radius:50%;background:radial-gradient(circle,#ffeb3b 0%,#ff9800 50%,#ff0055 100%);border:3px solid #fff;box-shadow:0 0 25px rgba(255,152,0,0.9);color:#fff;font-weight:bold;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;user-select:none;touch-action:manipulation}.flying-gift-item{position:fixed;font-size:40px;z-index:2147483647!important;pointer-events:none;transition:transform 0.85s ease,opacity 0.85s ease}`;
+  style.textContent=`.heart-counter-badge{background:linear-gradient(90deg,#ff1744,#d500f9);color:#fff;font-size:10px;font-weight:bold;padding:2px 8px;border-radius:10px;margin-top:3px;box-shadow:0 2px 6px rgba(255,23,68,0.55);display:inline-flex;align-items:center;justify-content:center;gap:3px}.target-pill.all-pill{background:linear-gradient(90deg,#ff8f00,#ff0055)!important;color:#fff!important;border:1.5px solid #ffd700!important;font-weight:bold!important;flex-shrink:0!important}.target-pill.all-pill.active{box-shadow:0 0 12px #ffd700!important;transform:scale(1.05)}#dola-chat-filter-bar{display:flex;justify-content:flex-end;gap:6px;margin-bottom:5px}.chat-filter-pill{background:rgba(20,20,38,0.72);border:1px solid rgba(255,255,255,0.16);color:#bbb;font-size:11px;font-weight:bold;padding:3px 10px;border-radius:12px;cursor:pointer;user-select:none}.chat-filter-pill.active{background:linear-gradient(90deg,#ff8f00,#ff0055);border-color:#ffd700;color:#fff}#chat-box.only-chat .gift-log{display:none!important}.personal-win-floater{position:fixed;left:50%;bottom:185px;transform:translateX(-50%) translateY(0) scale(0.85);background:rgba(12,28,20,0.88);border:1px solid #00e676;color:#69f0ae;font-size:14px;font-weight:bold;padding:4px 12px;border-radius:16px;box-shadow:0 4px 14px rgba(0,230,118,0.35);z-index:2147483647!important;pointer-events:none;white-space:nowrap;opacity:0;transition:transform 0.9s ease,opacity 0.9s ease}.personal-win-floater.show{opacity:1;transform:translateX(-50%) translateY(-48px) scale(1.08)}#dola-gift-cat-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:5px 0}.gcat-tab-btn{background:#181830;border:1px solid #353560;color:#bbb;font-size:11px;font-weight:bold;padding:5px 2px;border-radius:9px;text-align:center;cursor:pointer;user-select:none}.gcat-tab-btn.active{background:linear-gradient(90deg,#ffd700,#ff8f00);border-color:#fff;color:#000}#dola-custom-vgifts-grid{display:none;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px;max-height:145px;overflow-y:auto}#dola-custom-vgifts-grid.active{display:grid}.vgift-card{background:#191934;border:1px solid #3e3e6e;border-radius:11px;padding:6px 4px;text-align:center;cursor:pointer;position:relative;user-select:none}.vgift-card:active{transform:scale(0.95)}.vgift-card.locked{opacity:0.65;border-color:#555}.vgift-thumb-box{width:42px;height:42px;margin:0 auto 4px auto;border-radius:9px;overflow:hidden;position:relative;border:1px solid #ffd700;background:#0d0d1a}.vgift-thumb-box img{width:100%;height:100%;object-fit:cover;display:block}.vgift-play-tag{position:absolute;bottom:1px;right:1px;background:rgba(0,0,0,0.75);color:#ffd700;font-size:8px;padding:0 3px;border-radius:4px}.vgift-lock-overlay{position:absolute;inset:0;background:rgba(10,10,20,0.82);border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#ffd700;font-size:10px;font-weight:bold}#dola-qty-bar{display:flex!important;align-items:center;justify-content:space-between;gap:5px;margin:5px 0 6px 0;padding:4px;background:rgba(14,14,28,0.94);border:1px solid #35355e;border-radius:12px;width:100%;box-sizing:border-box}.qty-pill-btn{flex:1;padding:5px 4px;border-radius:8px;border:1px solid #3c3c66;background:#1e1e38;color:#ccc;font-size:12px;font-weight:bold;text-align:center;cursor:pointer;user-select:none}.qty-pill-btn.active{background:linear-gradient(90deg,#ff8f00,#ff0055);border-color:#ffd700;color:#fff}#dola-video-gift-stage{display:none;position:fixed;top:43%;left:50%;transform:translate(-50%,-50%);width:92vw;max-width:410px;background:#000;border:2px solid #ffd700;border-radius:18px;box-shadow:0 0 28px rgba(255,215,0,0.75),0 0 50px rgba(255,0,85,0.45);z-index:2147483630;overflow:hidden;animation:stageGlowPulse 1.4s infinite alternate}#dola-video-gift-stage.open{display:block}@keyframes stageGlowPulse{from{box-shadow:0 0 18px rgba(255,215,0,0.65)}to{box-shadow:0 0 34px rgba(255,215,0,0.98),0 0 16px #ff0055}}.vstage-topbar{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(180deg,rgba(0,0,0,0.65) 0%,rgba(0,0,0,0) 100%);padding:7px 9px;direction:rtl;pointer-events:none}.vstage-caption-pill{background:rgba(15,15,28,0.42);backdrop-filter:blur(4px);border:1px solid rgba(255,215,0,0.32);border-radius:12px;padding:2px 9px;font-size:10.5px;font-weight:bold;color:#ffd700;text-shadow:0 1px 4px rgba(0,0,0,0.95);max-width:78%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vstage-close-btn{pointer-events:auto;background:rgba(20,20,35,0.52);backdrop-filter:blur(4px);color:#fff;border:1px solid rgba(255,255,255,0.28);border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;cursor:pointer;padding:0;box-shadow:0 2px 6px rgba(0,0,0,0.6)}.vstage-close-btn:active{transform:scale(0.9);background:rgba(211,47,47,0.85)}#dola-stage-video-el{width:100%;max-height:46vh;object-fit:contain;background:#000;display:block}#dola-combo-wrap{position:fixed!important;bottom:85px!important;left:50%!important;transform:translate3d(-50%,0,0)!important;display:none;flex-direction:column;align-items:center;gap:6px;z-index:2147483645!important;transition:transform 0.22s ease-out!important}#dola-combo-wrap.above-drawer{transform:translate3d(-50%,-255px,0)!important}#dola-combo-coins-pill{background:rgba(15,15,30,0.58);backdrop-filter:blur(4px);border:1px solid rgba(255,215,0,0.5);color:#ffd700;font-size:12px;font-weight:bold;padding:3px 12px;border-radius:20px;pointer-events:none}#dola-pro-combo-circle{width:76px;height:76px;border-radius:50%;background:radial-gradient(circle,#ffeb3b 0%,#ff9800 50%,#ff0055 100%);border:3px solid #fff;box-shadow:0 0 25px rgba(255,152,0,0.9);color:#fff;font-weight:bold;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;user-select:none;touch-action:manipulation}.flying-gift-item{position:fixed;font-size:40px;z-index:2147483647!important;pointer-events:none;transition:transform 0.85s ease,opacity 0.85s ease}`;
   document.head.appendChild(style);
 
   let comboWrap=document.getElementById("dola-combo-wrap");
@@ -171,7 +171,28 @@
   function activateCombo(p,c){lastComboPayload=p;comboCount++;const t=document.getElementById("combo-count-txt");if(t)t.innerText=p.qty>1?`x${comboCount} (×${p.qty})`:`x${comboCount}`;syncComboPositionAndCoins(c);comboWrap.style.display="flex";clearTimeout(comboTimer);comboTimer=setTimeout(()=>{comboWrap.style.display="none";comboCount=0;lastComboPayload=null;activeComboMsgKey=null;},4500);}
   comboBtn.onclick=e=>{e.stopPropagation();if(lastComboPayload)window.executeDolaProGift(lastComboPayload.giftName,lastComboPayload.icon,lastComboPayload.price,true,lastComboPayload.qty);};
 
-  function rollYulaStripMultiplier(rtp,pool,cost){if(pool<=0||cost<=0)return 0;const s=Math.max(0.1,Math.min(2.4,rtp/85)),r=Math.random()*100;return(r<=(0.45*s)&&pool>=cost*25)?25:(r<=(2.05*s)&&pool>=cost*10)?10:(r<=(8.55*s)&&pool>=cost*3)?3:(r<=(24.55*s)&&pool>=Math.floor(cost*1.5))?1.5:0;}
+  // Exclusive New Multipliers: 5x, 10x, 100x, 1000x ONLY (Pool-Protected)
+  function rollNewLuckyStrips(rtp,pool,cost){
+    if(pool<=0||cost<=0)return 0;
+    const s=Math.max(0.1,Math.min(2.4,rtp/85)),r=Math.random()*100;
+    if(r<=(0.08*s)&&pool>=cost*1000)return 1000;
+    if(r<=(0.55*s)&&pool>=cost*100)return 100;
+    if(r<=(3.20*s)&&pool>=cost*10)return 10;
+    if(r<=(14.50*s)&&pool>=cost*5)return 5;
+    return 0;
+  }
+
+  // Classify Gift Economy:
+  // 'normal'    -> 10% Diamonds to receiver + Lucky Strips enabled
+  // 'fixed'     -> 100% Diamonds to receiver + Lucky Strips enabled
+  // 'exclusive' -> 100% Diamonds to receiver + NO Lucky Strips
+  function getGiftEconomyProfile(vGift){
+    if(!vGift)return{mode:"normal",diamondPct:0.10,hasStrips:true};
+    if(vGift.giftKind==="exclusive"||vGift.category==="private")return{mode:"exclusive",diamondPct:1.0,hasStrips:false};
+    if(vGift.giftKind==="fixed"||vGift.category==="vip"||vGift.category==="level")return{mode:"fixed",diamondPct:1.0,hasStrips:true};
+    return{mode:"normal",diamondPct:0.10,hasStrips:true};
+  }
+
   function getTodayDateKey(){const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;}
 
   async function updateRoomAndAgencyStats(rId,tot,house,adm){
@@ -195,14 +216,21 @@
     let targets=[];
     if(sendAllMode||selectedTarget==="ALL"){for(let i=1;i<=8;i++){const o=seatsData&&seatsData["seat_"+i];if(o&&o.uid)targets.push({seat:i,uid:o.uid,uname:o.uname});}if(targets.length===0)return alert("⚠️ لا يوجد أحد على المايكات حالياً!");}
     else{if(!selectedTarget)return alert("⚠️ اختر مستلم الهدية أولاً من الأعلى!");let ts=1,tn=selectedTarget;for(let i=1;i<=8;i++){const o=seatsData&&seatsData["seat_"+i];if(o&&o.uid===selectedTarget){ts=i;tn=o.uname;break;}}targets.push({seat:ts,uid:selectedTarget,uname:tn});}
-    if(liveCoins===null){const dv=readCurrentCoinsFromDOM();if(dv!==null)liveCoins=dv;else{const ui=await fbGet("users/"+userId);liveCoins=ui?(ui.coins||0):0;liveXp=ui?(ui.xp||0):0;}}
+    if(liveCoins===null){const dv=readCurrentCoinsFromDOM();if(dv!==null)liveCoins=dv;else{const ui=await fbGet("users/"+userId);liveCoins=ui?(ui.coins||0):0;liveXp=ui?(ui.xp||0):0;liveDiamonds=ui?(ui.diamonds||0):0;}}
     const totCost=price*cQty*targets.length;
     if(liveCoins<=(totCost-1)){comboWrap.style.display="none";activeComboMsgKey=null;return alert(`❌ رصيدك لا يكفي! التكلفة الإجمالية: ${totCost.toLocaleString()} كوينز`);}
     const tSig=targets.map(t=>t.uid).join(",");
     if(!(!isVg&&activeComboMsgKey&&comboCount>0&&lastComboPayload&&lastComboPayload.giftName===gName&&lastComboPayload.qty===cQty&&lastComboPayload.targetSig===tSig)){comboCount=0;activeComboMsgKey="combo_"+userId+"_"+Date.now();}
+
+    const eco=getGiftEconomyProfile(vGift);
+    const sCost=price*cQty,diamondGainEach=Math.floor(sCost*eco.diamondPct),uH={};
+
     liveCoins-=totCost;liveXp=(liveXp||0)+totCost;
-    const sCost=price*cQty,rShare=Math.floor(sCost*0.30),uH={};
-    for(const t of targets){if(String(t.uid)===String(userId))liveCoins+=rShare;if(!isVg)flyGiftAnimation(icon,t.seat,cQty);const nH=(seatHearts[t.uid]||0)+sCost;seatHearts[t.uid]=nH;uH[t.uid]=nH;}
+    for(const t of targets){
+      if(String(t.uid)===String(userId))liveDiamonds=(liveDiamonds||0)+diamondGainEach;
+      if(!isVg)flyGiftAnimation(icon,t.seat,cQty);
+      const nH=(seatHearts[t.uid]||0)+sCost;seatHearts[t.uid]=nH;uH[t.uid]=nH;
+    }
     updateAllCoinsDisplays(liveCoins);renderHeartsBadgesOnSeats();
     if(isVg){comboWrap.style.display="none";comboCount=0;activeComboMsgKey=null;if(typeof toggleGiftsDrawer==="function")toggleGiftsDrawer(false);}
     else activateCombo({giftName:gName,icon,price,qty:cQty,targetSig:tSig},liveCoins);
@@ -226,16 +254,46 @@
     enqueueSync(async()=>{
       try{
         const[uO,aR]=await Promise.all([fbGet("users/"+userId),fbGet("admin")]);
-        const dbC=uO?(uO.coins||0):0,dbX=uO?(uO.xp||0):0,adm=aR||{};
+        const dbC=uO?(uO.coins||0):0,dbX=uO?(uO.xp||0):0,dbD=uO?(uO.diamonds||0):0,adm=aR||{};
         const rtp=Number(adm.giftsRtp??adm.rtp??85);let gP=Number(adm.giftsPool??adm.prizePool??5000),gPr=Number(adm.giftsProfit??adm.houseProfit??0);
-        const hSh=Math.floor(totCost*0.15);gP+=Math.floor(totCost*0.55);gPr+=hSh;
-        let bM=adm.giftsStripsEnabled!==false?rollYulaStripMultiplier(rtp,Math.floor(gP*0.90),totCost):0,wC=0;
+
+        // Economy Split (Diamonds = 0.5x Coins effective liability):
+        // normal (10% dia = 5% coin eq)    -> 75% Pool, 20% Admin Profit
+        // fixed (100% dia = 50% coin eq)   -> 35% Pool, 15% Admin Profit
+        // exclusive (100% dia, no strips)  -> 0% Pool, 50% Admin Profit
+        const poolPct=eco.mode==="normal"?0.75:eco.mode==="fixed"?0.35:0;
+        const profPct=eco.mode==="normal"?0.20:eco.mode==="fixed"?0.15:0.50;
+        const hSh=Math.floor(totCost*profPct);
+        gP+=Math.floor(totCost*poolPct);gPr+=hSh;
+
+        let bM=(eco.hasStrips&&adm.giftsStripsEnabled!==false)?rollNewLuckyStrips(rtp,Math.floor(gP*0.92),totCost):0,wC=0;
         if(bM>0){wC=Math.floor(totCost*bM);gP=Math.max(0,gP-wC);liveCoins+=wC;updateAllCoinsDisplays(liveCoins);showPersonalWinFloater(wC,bM);}
-        let sG=0;const rU=[];
-        for(const t of tSnap){if(String(t.uid)===String(userId))sG+=rShare;else rU.push(fbGet("users/"+t.uid).then(ro=>ro&&fbSet("users/"+t.uid+"/coins",(ro.coins||0)+rShare)));}
-        await Promise.all([fbSet("users/"+userId+"/coins",Math.max(0,dbC-totCost+sG+wC)),fbSet("users/"+userId+"/xp",dbX+totCost),fbSet("admin/giftsProfit",gPr),fbSet("admin/giftsPool",gP),...rU,...tSnap.map(t=>fbSet(`rooms/${rSnap}/hearts/${t.uid}`,Math.max(seatHearts[t.uid]||0,uH[t.uid]||0))),updateRoomAndAgencyStats(rSnap,totCost,hSh,adm)]);
+
+        let selfDiaGain=0;const rU=[];
+        for(const t of tSnap){
+          if(String(t.uid)===String(userId))selfDiaGain+=diamondGainEach;
+          else rU.push(fbGet("users/"+t.uid).then(ro=>ro&&fbSet("users/"+t.uid+"/diamonds",Math.floor((ro.diamonds||0)+diamondGainEach))));
+        }
+
+        const userWrites=[
+          fbSet("users/"+userId+"/coins",Math.max(0,dbC-totCost+wC)),
+          fbSet("users/"+userId+"/xp",dbX+totCost)
+        ];
+        if(selfDiaGain>0)userWrites.push(fbSet("users/"+userId+"/diamonds",Math.floor(dbD+selfDiaGain)));
+
+        await Promise.all([...userWrites,fbSet("admin/giftsProfit",gPr),fbSet("admin/giftsPool",gP),...rU,...tSnap.map(t=>fbSet(`rooms/${rSnap}/hearts/${t.uid}`,Math.max(seatHearts[t.uid]||0,uH[t.uid]||0))),updateRoomAndAgencyStats(rSnap,totCost,hSh,adm)]);
         lastFirebaseSyncTime=Date.now();
-        if(wC>0&&bM>=10){const wM=`🎰 كفووو! (${username}) شال شريط مضاعف ${bM}x من هدية${qLbl} ${gName} وربح ${wC.toLocaleString()} كوينز!`;await fbPost(`rooms/${rSnap}/chat`,{type:"gift",text:wM,time:Date.now()});if((bM>=25||wC>=500)&&typeof triggerGlobalBanner==="function")triggerGlobalBanner(wM);if(typeof loadChat==="function")loadChat();}
+
+        if(wC>0&&(bM>=100||wC>=1000)){
+          const wM=`🎰 كفووو! (${username}) شال شريط مضاعف ${bM}x من هدية${qLbl} ${gName} وربح ${wC.toLocaleString()} كوينز!`;
+          await fbPost(`rooms/${rSnap}/chat`,{type:"gift",text:wM,time:Date.now()});
+          if(typeof triggerGlobalBanner==="function")triggerGlobalBanner(wM);
+          if(typeof loadChat==="function")loadChat();
+        }else if(wC>0&&bM>=10){
+          const wM=`🎰 مبروك! (${username}) شال شريط ${bM}x من هدية${qLbl} ${gName} وربح ${wC.toLocaleString()} كوينز!`;
+          await fbPost(`rooms/${rSnap}/chat`,{type:"gift",text:wM,time:Date.now()});
+          if(typeof loadChat==="function")loadChat();
+        }
       }catch(e){}
     });
   };
@@ -255,7 +313,7 @@
     if(typeof userId!=="undefined"&&userId&&Date.now()-lastMetaSync>12000){
       lastMetaSync=Date.now();
       Promise.all([fbGet("users/"+userId).catch(()=>null),fbGet("custom_video_gifts").catch(()=>null)]).then(([u,vg])=>{
-        if(u){const rv=Number(u.vip??u.vipLevel??0),re=Number(u.vipExpire??u.vipExpiry??0);myUserMeta.vip=(rv>0&&(!re||Date.now()<=re))?rv:0;myUserMeta.xp=Number(u.xp||0);}
+        if(u){const rv=Number(u.vip??u.vipLevel??0),re=Number(u.vipExpire??u.vipExpiry??0);myUserMeta.vip=(rv>0&&(!re||Date.now()<=re))?rv:0;myUserMeta.xp=Number(u.xp||0);liveDiamonds=Number(u.diamonds||0);}
         customVideoGifts=(vg&&typeof vg==="object")?Object.values(vg).filter(x=>x&&typeof x==="object"):[];renderCustomVideoGiftsGrid();
       });
     }
@@ -263,7 +321,7 @@
     const rIdNow=String(activeRoomId),isFirst=(trackedRoomForVideo!==rIdNow);
     if(isFirst){trackedRoomForVideo=rIdNow;lastSeenVideoId="";}
     if(typeof userId!=="undefined"&&userId&&pendingQueueCount===0&&comboCount===0&&Date.now()-lastFirebaseSyncTime>5000){
-      fbGet("users/"+userId).then(u=>{if(u&&typeof u.coins==="number"&&pendingQueueCount===0&&comboCount===0){liveCoins=u.coins;liveXp=u.xp||0;syncComboPositionAndCoins(liveCoins);}}).catch(()=>{});
+      fbGet("users/"+userId).then(u=>{if(u&&typeof u.coins==="number"&&pendingQueueCount===0&&comboCount===0){liveCoins=u.coins;liveXp=u.xp||0;liveDiamonds=u.diamonds||0;syncComboPositionAndCoins(liveCoins);}}).catch(()=>{});
     }
     checkAndResetLeftSeatHearts();
     if(pendingQueueCount===0&&comboCount===0){
