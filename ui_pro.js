@@ -1,10 +1,11 @@
-// Dola VoiceChat - Full-Screen Tab Views, VIP & Exclusive ID Frames (x-series + standard), Gallery Avatar & Royal Winged Chairs (v14)
+// Dola VoiceChat - Full-Screen Tab Views, VIP & Exclusive ID Frames, Smart Photo Cache & Mini Speaker Profile Card (v15)
 (function() {
   let currentLobbyTab = "rooms";
   let myProfilePhoto = "";
   let myCurrentVip = 0;
   let myCustomIdFrame = "";
   let userPhotosCache = {};
+  let userMetaCache = {};
   let lastPhotoFetchTime = 0;
 
   const DEFAULT_AVATAR_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(
@@ -17,6 +18,37 @@
       '<path d="M22 106 C22 79, 98 79, 98 106 Z" fill="#8fa3b8"/>' +
     '</svg>'
   );
+
+  // Persistent Photo Cache Helpers (saves mobile internet data)
+  function loadPhotoFromStorage(uid) {
+    if (!uid) return "";
+    if (userPhotosCache[uid]) return userPhotosCache[uid];
+    try {
+      const saved = localStorage.getItem("dola_pimg_" + uid);
+      if (saved) {
+        userPhotosCache[uid] = saved;
+        return saved;
+      }
+    } catch (e) {}
+    return "";
+  }
+
+  function savePhotoToStorage(uid, dataUrl) {
+    if (!uid || !dataUrl) return;
+    userPhotosCache[uid] = dataUrl;
+    try {
+      // Keep storage lean (max ~15 cached avatars)
+      const pKeys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("dola_pimg_")) pKeys.push(k);
+      }
+      if (pKeys.length > 15) {
+        localStorage.removeItem(pKeys[0]);
+      }
+      localStorage.setItem("dola_pimg_" + uid, dataUrl);
+    } catch (e) {}
+  }
 
   let vpMeta = document.querySelector('meta[name="viewport"]');
   if (!vpMeta) {
@@ -255,6 +287,117 @@
       justify-content: space-between;
       align-items: center;
     }
+
+    /* Mini Speaker Profile Modal */
+    #dola-mini-profile-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.82);
+      z-index: 2147483647;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      direction: rtl;
+    }
+    #dola-mini-profile-modal.open {
+      display: flex;
+    }
+    .mini-prof-card {
+      width: 100%;
+      max-width: 325px;
+      background: linear-gradient(180deg, #1e1e3a 0%, #131326 100%);
+      border: 1.5px solid #ffd700;
+      border-radius: 20px;
+      padding: 16px 14px;
+      text-align: center;
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.95);
+      position: relative;
+      animation: popMiniCard 0.18s ease-out;
+    }
+    @keyframes popMiniCard {
+      from { transform: scale(0.88); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .mini-prof-close {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(211, 47, 47, 0.88);
+      color: #fff;
+      border: none;
+      border-radius: 50%;
+      width: 26px;
+      height: 26px;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .mini-copy-id-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(0, 229, 255, 0.14);
+      border: 1px solid #00e5ff;
+      color: #84ffff;
+      font-size: 11px;
+      font-weight: bold;
+      padding: 4px 12px;
+      border-radius: 14px;
+      cursor: pointer;
+      margin-bottom: 8px;
+    }
+    .mini-copy-id-btn:active {
+      transform: scale(0.95);
+    }
+    .mini-stats-row {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin: 6px 0 12px 0;
+    }
+    .mini-stat-pill {
+      background: #101020;
+      border: 1px solid #32325a;
+      padding: 5px 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: bold;
+      color: #ffd700;
+    }
+    .mini-gift-btn {
+      width: 100%;
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid #ffd700;
+      background: linear-gradient(90deg, #ff8f00, #ff0055);
+      color: #fff;
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-bottom: 8px;
+    }
+    .mini-admin-box {
+      border-top: 1px solid #313158;
+      padding-top: 9px;
+      margin-top: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .mini-adm-btn {
+      width: 100%;
+      padding: 8px;
+      border-radius: 10px;
+      border: 1px solid #48487a;
+      background: #252545;
+      color: #fff;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .mini-adm-btn.gold { border-color: #ffd700; color: #ffd700; }
+    .mini-adm-btn.red { border-color: #ff5252; color: #ff8a80; background: #361820; }
 
     /* Royal Winged Chairs */
     #mics-grid {
@@ -556,6 +699,13 @@
   comboCoinsHud.innerHTML = `🪙 <span id="combo-coins-val">0</span>`;
   document.body.appendChild(comboCoinsHud);
 
+  const miniProfileModal = document.createElement("div");
+  miniProfileModal.id = "dola-mini-profile-modal";
+  miniProfileModal.onclick = function(e) {
+    if (e.target === miniProfileModal) miniProfileModal.classList.remove("open");
+  };
+  document.body.appendChild(miniProfileModal);
+
   const lobbyNav = document.createElement("div");
   lobbyNav.id = "dola-lobby-nav";
   lobbyNav.innerHTML = `
@@ -583,6 +733,156 @@
     <div class="room-nav-btn game-trigger" onclick="toggleRoomGamesDrawer()">🎮 الألعاب</div>
   `;
   document.body.appendChild(roomNav);
+
+  window.copyDolaUserId = function(uidStr) {
+    const clean = String(uidStr || "");
+    if (!clean) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(clean).catch(() => {});
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = clean;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (e) {}
+      ta.remove();
+    }
+    if (typeof showToast === "function") showToast(`📋 تم نسخ الـ ID: ${clean}`);
+  };
+
+  window.sendGiftToMiniTarget = function(targetUid) {
+    miniProfileModal.classList.remove("open");
+    if (typeof selectTarget === "function") {
+      selectTarget(String(targetUid));
+    } else {
+      window.selectedTarget = String(targetUid);
+    }
+    window.toggleGiftsDrawer(true);
+  };
+
+  function buildIdFrameBadgeHtml(uid, vipLvl, customFrame) {
+    if (customFrame) {
+      const fileLower = customFrame.toLowerCase();
+      const isCrestFrame = /^x\d+/.test(fileLower);
+      const cls = isCrestFrame ? "custom-crest" : "custom-std";
+      return `
+        <div class="pro-id-frame-wrap ${cls}">
+          <img class="pro-id-frame-img" src="${customFrame}" alt="ID Frame">
+          <span class="pro-id-text">ID: ${uid}</span>
+        </div>
+      `;
+    }
+    if (vipLvl >= 1 && vipLvl <= 4) {
+      return `
+        <div class="pro-id-frame-wrap vip-${vipLvl}">
+          <img class="pro-id-frame-img" src="id_vip${vipLvl}.png" alt="VIP ${vipLvl}">
+          <span class="pro-id-text">ID: ${uid}</span>
+        </div>
+      `;
+    }
+    return `
+      <div class="pro-id-frame-wrap no-vip">
+        <span class="pro-id-text">ID: ${uid}</span>
+      </div>
+    `;
+  }
+
+  window.openSpeakerMiniProfile = async function(seatNum, occ) {
+    if (!occ || !occ.uid) return;
+    const tUid = String(occ.uid);
+    const tName = occ.uname || occ.name || tUid;
+    const cachedPhoto = occ.photoUrl || loadPhotoFromStorage(tUid) || DEFAULT_AVATAR_SVG;
+    const seatDiv = document.querySelectorAll("#mics-grid .mic-seat")[seatNum - 1];
+    const heartEl = seatDiv ? seatDiv.querySelector(".heart-counter-badge") : null;
+    const heartsTxt = heartEl ? heartEl.innerText.trim() : "0 ❤️";
+
+    // Check current user's room moderation permissions
+    let canManage = false;
+    let ownerMode = false;
+    let roomObj = null;
+    try {
+      if (typeof activeRoomId !== "undefined" && activeRoomId && typeof fbGet === "function") {
+        const [r1, r2] = await Promise.all([
+          fbGet("rooms/" + activeRoomId).catch(() => null),
+          fbGet("rooms_directory/" + activeRoomId).catch(() => null)
+        ]);
+        roomObj = Object.assign({}, r2 || {}, r1 || {});
+        const myUidStr = String(userId || "").trim();
+        const myNameClean = (typeof username !== "undefined" && username) ? String(username).trim().toLowerCase() : "";
+        const isSuper = (myNameClean === "hamooda" || myUidStr === "111111");
+        ownerMode = isSuper ||
+          (roomObj.ownerId && String(roomObj.ownerId).trim() === myUidStr) ||
+          (roomObj.owner && myNameClean && String(roomObj.owner).trim().toLowerCase() === myNameClean) ||
+          (typeof activeRoomOwner !== "undefined" && myNameClean && String(activeRoomOwner).trim().toLowerCase() === myNameClean);
+        const isMod = ownerMode || !!(roomObj.mods && roomObj.mods[myUidStr]);
+        canManage = isMod && (tUid !== myUidStr);
+      }
+    } catch (e) {}
+
+    // Fetch latest user meta (level, vip, custom frame) with short memory cache
+    let uInfo = userMetaCache[tUid];
+    if (!uInfo || (Date.now() - (uInfo._ts || 0) > 15000)) {
+      try {
+        const fetched = (typeof fbGet === "function") ? await fbGet("users/" + tUid) : null;
+        if (fetched) {
+          uInfo = Object.assign({}, fetched, { _ts: Date.now() });
+          userMetaCache[tUid] = uInfo;
+          if (fetched.photoUrl) savePhotoToStorage(tUid, fetched.photoUrl);
+        }
+      } catch (e) {}
+    }
+
+    const finalPhoto = (uInfo && uInfo.photoUrl) ? uInfo.photoUrl : cachedPhoto;
+    const xpVal = uInfo ? Number(uInfo.xp || 0) : 0;
+    const lvlInfo = (typeof getLevelInfo === "function") ? getLevelInfo(xpVal) : { lvl: 1 };
+    const rawVip = uInfo ? Number(uInfo.vip ?? uInfo.vipLevel ?? occ.vip ?? 0) : Number(occ.vip ?? 0);
+    const rawExp = uInfo ? Number(uInfo.vipExpire ?? uInfo.vipExpiry ?? 0) : 0;
+    const activeVip = (rawVip > 0 && (!rawExp || Date.now() <= rawExp)) ? rawVip : 0;
+    const customFrame = (uInfo && typeof uInfo.customIdFrame === "string") ? uInfo.customIdFrame.trim() : "";
+
+    const targetIsSuper = (String(tName).trim().toLowerCase() === "hamooda" || tUid === "111111");
+    const targetIsOwner = targetIsSuper || (roomObj && String(roomObj.ownerId) === tUid) ||
+      (roomObj && roomObj.owner && String(roomObj.owner).trim().toLowerCase() === String(tName).trim().toLowerCase());
+    const targetIsMod = !!(roomObj && roomObj.mods && roomObj.mods[tUid]);
+
+    let adminControlsHtml = "";
+    if (canManage && !targetIsOwner) {
+      const modBtn = ownerMode
+        ? (targetIsMod
+            ? `<button class="mini-adm-btn red" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open'); if(window.raRemoveModerator) raRemoveModerator('${tUid}')">❌ سحب الإشراف من الغرفة</button>`
+            : `<button class="mini-adm-btn gold" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open'); if(window.raAddModerator) raAddModerator('${tUid}', '${tName.replace(/'/g, "")}')">⭐ تعيين مشرف بالغرفة</button>`)
+        : "";
+      adminControlsHtml = `
+        <div class="mini-admin-box">
+          ${modBtn}
+          <button class="mini-adm-btn" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open'); if(window.raKickFromSeat) raKickFromSeat(${seatNum})">⬇ إنزال من الكرسي</button>
+          <button class="mini-adm-btn red" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open'); if(window.raKickFromRoom) raKickFromRoom('${tUid}', '${tName.replace(/'/g, "")}', ${seatNum})">🚫 طرد من الغرفة</button>
+        </div>
+      `;
+    }
+
+    miniProfileModal.innerHTML = `
+      <div class="mini-prof-card">
+        <button class="mini-prof-close" onclick="document.getElementById('dola-mini-profile-modal').classList.remove('open')">✖</button>
+        <div class="pro-avatar-ring" style="width:76px;height:76px;">
+          <img class="pro-avatar-img" src="${finalPhoto}" alt="">
+        </div>
+        <div class="pro-uname-row">
+          <span>${tName} ${targetIsMod ? "🛡️" : ""}</span>
+          <span class="pro-lvl-pill">مستوى ${lvlInfo.lvl || 1}</span>
+        </div>
+        ${buildIdFrameBadgeHtml(tUid, activeVip, customFrame)}
+        <div class="mini-copy-id-btn" onclick="copyDolaUserId('${tUid}')">📋 نسخ ID (${tUid})</div>
+        <div class="mini-stats-row">
+          <div class="mini-stat-pill">الكرسي #${seatNum}</div>
+          <div class="mini-stat-pill">${heartsTxt}</div>
+        </div>
+        <button class="mini-gift-btn" onclick="sendGiftToMiniTarget('${tUid}')">🎁 أرسل هدية له</button>
+        ${adminControlsHtml}
+      </div>
+    `;
+    miniProfileModal.classList.add("open");
+  };
 
   function buildProProfileCard() {
     const profModal = document.getElementById("profile-modal");
@@ -619,33 +919,7 @@
     const uId = (typeof userId !== "undefined" && userId) ? userId : "---";
     const xpVal = (typeof currentXP !== "undefined") ? Number(currentXP || 0) : 0;
     const lvlInfo = (typeof getLevelInfo === "function") ? getLevelInfo(xpVal) : { lvl: 1, nextMax: 100 };
-    const photoSrc = myProfilePhoto || DEFAULT_AVATAR_SVG;
-
-    let frameHtml = "";
-    if (myCustomIdFrame) {
-      const fileLower = myCustomIdFrame.toLowerCase();
-      const isCrestFrame = /^x\d+/.test(fileLower);
-      const cls = isCrestFrame ? "custom-crest" : "custom-std";
-      frameHtml = `
-        <div class="pro-id-frame-wrap ${cls}">
-          <img class="pro-id-frame-img" src="${myCustomIdFrame}" alt="ID Frame">
-          <span class="pro-id-text">ID: ${uId}</span>
-        </div>
-      `;
-    } else if (myCurrentVip >= 1 && myCurrentVip <= 4) {
-      frameHtml = `
-        <div class="pro-id-frame-wrap vip-${myCurrentVip}">
-          <img class="pro-id-frame-img" src="id_vip${myCurrentVip}.png" alt="VIP ${myCurrentVip}">
-          <span class="pro-id-text">ID: ${uId}</span>
-        </div>
-      `;
-    } else {
-      frameHtml = `
-        <div class="pro-id-frame-wrap no-vip">
-          <span class="pro-id-text">ID: ${uId}</span>
-        </div>
-      `;
-    }
+    const photoSrc = myProfilePhoto || loadPhotoFromStorage(uId) || DEFAULT_AVATAR_SVG;
 
     card.innerHTML = `
       <div class="pro-avatar-ring">
@@ -659,7 +933,7 @@
         <span>${uName}</span>
         <span class="pro-lvl-pill">مستوى ${lvlInfo.lvl || 1}</span>
       </div>
-      ${frameHtml}
+      ${buildIdFrameBadgeHtml(uId, myCurrentVip, myCustomIdFrame)}
       <div class="pro-xp-bar-wrap">
         <span>⭐ نقاط الخبرة: <b>${xpVal.toLocaleString()}</b></span>
         <span>المستوى القادم: <b>${Number(lvlInfo.nextMax || 100).toLocaleString()}</b></span>
@@ -689,7 +963,7 @@
 
         const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.68);
         myProfilePhoto = compressedDataUrl;
-        userPhotosCache[userId] = compressedDataUrl;
+        savePhotoToStorage(userId, compressedDataUrl);
 
         const imgEl = document.getElementById("dola-pro-avatar-img");
         if (imgEl) imgEl.src = compressedDataUrl;
@@ -715,14 +989,19 @@
   async function syncMyProfileData() {
     try {
       if (typeof userId === "undefined" || !userId || typeof fbGet !== "function") return;
+      if (!myProfilePhoto) {
+        const cached = loadPhotoFromStorage(userId);
+        if (cached) myProfilePhoto = cached;
+      }
       const u = (await fbGet("users/" + userId)) || {};
-      if (u.photoUrl) {
+      if (u.photoUrl && u.photoUrl !== myProfilePhoto) {
         myProfilePhoto = u.photoUrl;
-        userPhotosCache[userId] = u.photoUrl;
+        savePhotoToStorage(userId, u.photoUrl);
       }
       myCustomIdFrame = (typeof u.customIdFrame === "string" && u.customIdFrame.trim()) ? u.customIdFrame.trim() : "";
-      const activeVip = (u.vip && (!u.vipExpire || Date.now() <= u.vipExpire)) ? Number(u.vip) : 0;
-      myCurrentVip = activeVip;
+      const rawVip = Number(u.vip ?? u.vipLevel ?? 0);
+      const rawExp = Number(u.vipExpire ?? u.vipExpiry ?? 0);
+      myCurrentVip = (rawVip > 0 && (!rawExp || Date.now() <= rawExp)) ? rawVip : 0;
       buildProProfileCard();
     } catch (e) {}
   }
@@ -740,7 +1019,8 @@
 
       if (occ && occ.uid) {
         const vipLvl = (occ.vip && occ.vip >= 1 && occ.vip <= 4) ? occ.vip : 0;
-        const photo = occ.photoUrl || userPhotosCache[occ.uid] || "";
+        const photo = occ.photoUrl || loadPhotoFromStorage(occ.uid) || "";
+        if (occ.photoUrl) savePhotoToStorage(occ.uid, occ.photoUrl);
         const ringCls = vipLvl > 0 ? `vip-ring-${vipLvl}` : "";
 
         if (existingOccWrap) {
@@ -768,7 +1048,7 @@
           userPhotosCache[occ.uid] = "";
           fbGet("users/" + occ.uid + "/photoUrl").then(pUrl => {
             if (pUrl) {
-              userPhotosCache[occ.uid] = pUrl;
+              savePhotoToStorage(occ.uid, pUrl);
               decorateChairsWithOccupants();
             }
           }).catch(() => {});
@@ -785,21 +1065,29 @@
     decorateChairsWithOccupants();
   };
 
+  // Intercept occupied chair clicks to open Mini Speaker Profile Card for everyone
   const origClickSeat = window.clickSeat;
-  if (typeof origClickSeat === "function") {
-    window.clickSeat = async function(seatNum) {
-      await origClickSeat.apply(this, arguments);
-      if (typeof mySeat !== "undefined" && mySeat === seatNum && typeof activeRoomId !== "undefined" && activeRoomId && myProfilePhoto) {
-        if (typeof seatsData !== "undefined" && seatsData["seat_" + seatNum]) {
-          seatsData["seat_" + seatNum].photoUrl = myProfilePhoto;
-        }
-        decorateChairsWithOccupants();
-        if (typeof fbSet === "function") {
-          await fbSet("rooms/" + activeRoomId + "/seats/seat_" + seatNum + "/photoUrl", myProfilePhoto);
-        }
+  window.clickSeat = async function(seatNum) {
+    if (typeof activeRoomId !== "undefined" && activeRoomId) {
+      const occ = (typeof seatsData === "object" && seatsData) ? seatsData["seat_" + seatNum] : null;
+      if (occ && occ.uid && String(occ.uid) !== String(userId)) {
+        window.openSpeakerMiniProfile(seatNum, occ);
+        return;
       }
-    };
-  }
+    }
+    if (typeof origClickSeat === "function") {
+      await origClickSeat.apply(this, arguments);
+    }
+    if (typeof mySeat !== "undefined" && mySeat === seatNum && typeof activeRoomId !== "undefined" && activeRoomId && myProfilePhoto) {
+      if (typeof seatsData !== "undefined" && seatsData["seat_" + seatNum]) {
+        seatsData["seat_" + seatNum].photoUrl = myProfilePhoto;
+      }
+      decorateChairsWithOccupants();
+      if (typeof fbSet === "function") {
+        await fbSet("rooms/" + activeRoomId + "/seats/seat_" + seatNum + "/photoUrl", myProfilePhoto);
+      }
+    }
+  };
 
   window.executeDolaUniversalLogout = async function() {
     try {
@@ -960,7 +1248,8 @@
 
       document.body.classList.add("dola-pro-ui");
 
-      if (Date.now() - lastPhotoFetchTime > 6000) {
+      // Refresh own profile meta every 15s (uses persistent storage cache for photo)
+      if (Date.now() - lastPhotoFetchTime > 15000) {
         lastPhotoFetchTime = Date.now();
         syncMyProfileData();
       }
@@ -1004,6 +1293,7 @@
         lobbyNav.style.display = "flex";
         roomNav.style.display = "none";
         comboCoinsHud.style.display = "none";
+        miniProfileModal.classList.remove("open");
         toggleGiftsDrawer(false);
 
         const gMod = document.getElementById("games-modal");
