@@ -266,6 +266,7 @@ let currentXP=0;
 let currentAvatar="😎";
 let currentBet=10;
 let isPlayingGame=false;
+window._dolaFreezeCoinSync=false;
 let lastBannerTime=0;
 let lastGiftAnimTime=0;
 let activeRoomId=null;
@@ -336,9 +337,14 @@ async function updateSystemPool(jackpotAdd,adminAdd,jackpotSubtract=0){
 }
 
 function updateCoinsUI(val){
-  currentCoins=val;
-  document.getElementById("user-coins").innerText=currentCoins;
-  document.getElementById("modal-coins").innerText=currentCoins;
+  const safeVal=Math.max(0,Math.floor(Number(val)||0));
+  currentCoins=safeVal;
+  ["user-coins","modal-coins","slim-coins-val","drawer-coins-val","combo-coins-val"].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el) el.innerText=(id==="user-coins"||id==="modal-coins")?safeVal:safeVal.toLocaleString();
+  });
+  const comboPill=document.getElementById("dola-combo-coins-pill");
+  if(comboPill) comboPill.innerText="🪙 "+safeVal.toLocaleString();
 }
 
 function updateProfileUI(){
@@ -393,7 +399,8 @@ async function handleLogin(){
       userId=Math.floor(100000+Math.random()*900000).toString();
       username=rawUser;
       await fbSet("accounts/"+rawUser,{uid:userId,pass:pass,created:Date.now()});
-      await fbSet("users/"+userId,{username:rawUser,coins:100,xp:0,avatar:"😎"});
+      await fbSet("username_to_uid/"+encodeURIComponent(rawUser),userId).catch(()=>{});
+      await fbSet("users/"+userId,{username:rawUser,coins:100,xp:0,diamonds:0,avatar:"😎"});
     }
     localStorage.setItem("dola_uid",userId);
     localStorage.setItem("dola_uname",username);
@@ -431,7 +438,7 @@ async function createNewRoom(){
   const roomTitle=prompt("اكتب اسم غرفتك الجديدة:");
   if(!roomTitle||roomTitle.trim().length<2) return;
   const newId="room_"+userId+"_"+Math.floor(100+Math.random()*900);
-  const roomObj={id:newId,name:"🔥 "+roomTitle.trim(),owner:username};
+  const roomObj={id:newId,name:"🔥 "+roomTitle.trim(),owner:username,ownerId:userId};
   await fbSet("rooms_directory/"+newId,roomObj);
   enterRoom(newId,roomObj.name,username);
 }
@@ -529,7 +536,7 @@ async function clickSeat(seatNum){
   if(!activeRoomId) return;
   const occ=seatsData["seat_"+seatNum];
   if(occ&&occ.uid!==userId){
-    const isOwner=(activeRoomOwner===username)||(activeRoomOwner==="الإدارة"&&username==="admin");
+    const isOwner=(activeRoomOwner===username)||(username==="hamooda");
     if(isOwner){
       const targetName=occ.uname||occ.uid;
       if(confirm(`هل تريد إنزال (${targetName}) من المايك؟`)){
@@ -642,54 +649,12 @@ async function triggerGlobalBanner(msg){
   const banner=document.getElementById("global-banner");
   banner.innerText=msg;
   banner.style.display="block";
-  setTimeout(()=>{banner.style.display="none";},7000);
+  setTimeout(()=>{banner.style.display="none";},4500);
 }
 
 async function sendGift(giftName,icon,price){
-  if(!activeRoomId) return;
-  if(!selectedTarget){showToast("⚠️ اصعد على مايك أولاً أو اختر شخصاً على المايك لإرسال الهدية!");return;}
-  if(currentCoins<price){alert("رصيدك لا يكفي! اضغط على زر (+ شحن) لشحن رصيدك.");return;}
-
-  let newBalance=currentCoins-price;
-  const receiverShare=Math.floor(price*0.50);
-  const jackpotShare=Math.floor(price*0.35);
-  const adminShare=price-receiverShare-jackpotShare;
-
-  if(selectedTarget===userId) newBalance+=receiverShare;
-  else{
-    const targetCoins=(await fbGet("users/"+selectedTarget+"/coins"))||0;
-    await fbSet("users/"+selectedTarget+"/coins",targetCoins+receiverShare);
-  }
-
-  const chance=Math.floor(Math.random()*1000)+1;
-  let multiplier=0;
-  if(chance===1000) multiplier=1000;
-  else if(chance>=985) multiplier=100;
-  else if(chance>=700) multiplier=2;
-
-  const winAmount=price*multiplier;
-  newBalance+=winAmount;
-
-  const oldLvl=getLevelInfo(currentXP).lvl;
-  currentXP+=price;
-  const newLvl=getLevelInfo(currentXP).lvl;
-
-  updateCoinsUI(newBalance);
-  updateProfileUI();
-  await fbSet("users/"+userId+"/coins",newBalance);
-  await fbSet("users/"+userId+"/xp",currentXP);
-  await updateSystemPool(jackpotShare,adminShare,winAmount);
-
-  lastGiftAnimTime=Date.now();
-  playFlyingGift(icon);
-  await fbSet("rooms/"+activeRoomId+"/last_gift",{icon:icon,time:lastGiftAnimTime});
-  await fbPost("rooms/"+activeRoomId+"/chat",{type:"gift",text:`${icon} قام (${username}) بإهداء ${giftName} إلى (${selectedTarget}) [+${receiverShare} 🪙]`,time:Date.now()});
-  loadChat();
-
-  if(newLvl>oldLvl) showToast(`🎊 مبروك! ارتفع مستواك إلى (مستوى ${newLvl})!`);
-  else if(multiplier>0){
-    showToast(`🎉 كفو! أرسلت ${giftName} وربحت ${multiplier}x (${winAmount} كوينز)!`);
-    if(multiplier>=100) await triggerGlobalBanner(`🔥 أسطورة! اللاعب (${username}) طش ${giftName} وشال شريط ${multiplier}x بـ (${winAmount} كوينز) في ${activeRoomName}! 🔥`);
+  if(typeof window.executeDolaProGift==="function"){
+    return window.executeDolaProGift(giftName,icon,price);
   }
 }
 
@@ -841,8 +806,10 @@ async function initAppShell(){
 
   setInterval(async()=>{
     try{
-      const c=await fbGet("users/"+userId+"/coins");
-      if(typeof c==="number"&&c!==currentCoins&&!isPlayingGame) updateCoinsUI(c);
+      if(!isPlayingGame && !window._dolaFreezeCoinSync){
+        const c=await fbGet("users/"+userId+"/coins");
+        if(typeof c==="number" && c!==currentCoins && !window._dolaFreezeCoinSync) updateCoinsUI(c);
+      }
       if(activeRoomId){
         const now=Date.now();
         if(mySeat) await fbSet("rooms/"+activeRoomId+"/seats/seat_"+mySeat+"/lastPing",now);
@@ -863,11 +830,6 @@ async function initAppShell(){
         seatsData=sData;
         renderSeatsAndTargets();
         loadChat();
-        const gAnim=await fbGet("rooms/"+activeRoomId+"/last_gift");
-        if(gAnim&&gAnim.time&&gAnim.time!==lastGiftAnimTime&&(Date.now()-gAnim.time<5000)){
-          lastGiftAnimTime=gAnim.time;
-          playFlyingGift(gAnim.icon);
-        }
       }else loadRoomsList();
 
       const b=await fbGet("global_banner");
@@ -876,7 +838,7 @@ async function initAppShell(){
         const banner=document.getElementById("global-banner");
         banner.innerText=b.text;
         banner.style.display="block";
-        setTimeout(()=>{banner.style.display="none";},7000);
+        setTimeout(()=>{banner.style.display="none";},4500);
       }
     }catch(e){}
   },2000);
@@ -886,7 +848,7 @@ function showToast(msg){
   const toast=document.getElementById("win-toast");
   toast.innerText=msg;
   toast.style.display="block";
-  setTimeout(()=>{toast.style.display="none";},3500);
+  setTimeout(()=>{toast.style.display="none";},2500);
 }
 
 function manualCharge(){
