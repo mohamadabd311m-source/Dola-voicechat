@@ -1,4 +1,4 @@
-// Dola VoiceChat - Full-Screen Tab Views, Diamonds Wallet (2:1 Exchange & WhatsApp Cashout), VIP Frames & Speaker Card (v18.1)
+// Dola VoiceChat - Full-Screen Tab Views, Diamonds Wallet (2:1 Exchange & WhatsApp Cashout), VIP Frames & Speaker Card (v19)
 (function(){
   let currentLobbyTab="rooms",myProfilePhoto="",myCurrentVip=0,myCustomIdFrame="",myDiamonds=0,userPhotosCache={},userMetaCache={},lastPhotoFetchTime=0;
   const DEFAULT_AVATAR_SVG="data:image/svg+xml;utf8,"+encodeURIComponent('<svg xmlns="http://w3.org" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2c3e50"/><stop offset="100%" stop-color="#1a1a2e"/></linearGradient></defs><circle cx="60" cy="60" r="60" fill="url(#g)"/><circle cx="60" cy="45" r="21" fill="#8fa3b8"/><path d="M22 106 C22 79, 98 79, 98 106 Z" fill="#8fa3b8"/></svg>');
@@ -281,7 +281,7 @@
       const isLoggedIn=(typeof userId!=="undefined"&&!!userId),inRoom=(typeof activeRoomId!=="undefined"&&!!activeRoomId);
       if(!isLoggedIn){document.body.classList.remove("dola-pro-ui","in-room","gifts-open","tab-rooms","tab-games","tab-profile");slimTop.style.display="none";lobbyNav.style.display="none";roomNav.style.display="none";comboCoinsHud.style.display="none";return;}
       document.body.classList.add("dola-pro-ui");
-      if(Date.now()-lastPhotoFetchTime>12000){lastPhotoFetchTime=Date.now();syncMyProfileData();}
+      if(Date.now()-lastPhotoFetchTime>15000){lastPhotoFetchTime=Date.now();syncMyProfileData();}
       if(typeof currentCoins!=="undefined"){
         const ce=document.getElementById("slim-coins-val");if(ce)ce.innerText=currentCoins;
         const de=document.getElementById("slim-dia-val");if(de)de.innerText=myDiamonds;
@@ -301,5 +301,5 @@
         if(!gOpen&&!pOpen&&currentLobbyTab!=="rooms")updateTabHighlight("rooms");
       }
     }catch(e){}
-  },200);
+  },300);
 })();
