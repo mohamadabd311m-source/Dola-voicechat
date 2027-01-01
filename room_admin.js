@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Owner & Moderators Panel (v23 - Diagnostic & Bulletproof createNewRoom)
+// Dola VoiceChat - Room Owner & Moderators Panel (v24 - Native-Free Smooth Create Room Modal + Auto Keyboard Dismiss)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
@@ -78,18 +78,18 @@
     .ra-btn.cyan { border-color: #00e5ff; color: #84ffff; }
     .ra-bg-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
     .ra-bg-chip { flex: 0 0 auto; padding: 7px 10px; border-radius: 10px; border: 1px solid #555; color: #fff; font-size: 11px; font-weight: bold; cursor: pointer; white-space: nowrap; }
-    #dola-seat-action-modal, #dola-room-pass-modal {
-      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 2147483647;
+    #dola-seat-action-modal, #dola-room-pass-modal, #dola-create-room-modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 2147483647;
       align-items: center; justify-content: center; padding: 16px; direction: rtl;
     }
-    #dola-seat-action-modal.open, #dola-room-pass-modal.open { display: flex; }
+    #dola-seat-action-modal.open, #dola-room-pass-modal.open, #dola-create-room-modal.open { display: flex; }
     .sa-popup-box, .rp-box {
       width: 100%; max-width: 320px; background: #181830; border: 1.5px solid #ffd700;
-      border-radius: 16px; padding: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.9);
+      border-radius: 16px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.95);
     }
     .rp-input {
-      width: 100%; box-sizing: border-box; background: #101020; border: 1px solid #4e4e80;
-      color: #fff; padding: 10px; border-radius: 10px; font-size: 15px; text-align: center; margin: 10px 0;
+      width: 100%; box-sizing: border-box; background: #101020; border: 1.5px solid #4e4e80;
+      color: #fff; padding: 11px; border-radius: 12px; font-size: 15px; text-align: center; margin: 10px 0; outline: none;
     }
   `;
   document.head.appendChild(style);
@@ -106,6 +106,33 @@
   const passModal = document.createElement("div");
   passModal.id = "dola-room-pass-modal";
   document.body.appendChild(passModal);
+
+  const createRoomModal = document.createElement("div");
+  createRoomModal.id = "dola-create-room-modal";
+  createRoomModal.innerHTML = `
+    <div class="rp-box" style="text-align:center;">
+      <div style="font-size:28px;margin-bottom:4px;">🎙️</div>
+      <div style="font-size:15px;font-weight:bold;color:#ffd700;">إنشاء غرفة صوتية جديدة</div>
+      <div style="font-size:11px;color:#aaa;margin-top:3px;">اكتب اسماً مميزاً لغرفتك (حرفين على الأقل)</div>
+      <input type="text" id="dola-new-room-input" class="rp-input" placeholder="مثال: ديوانية الأصدقاء" maxlength="32">
+      <div id="dola-create-room-err" style="color:#ff5252;font-size:12px;margin-bottom:8px;display:none;"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button type="button" class="ra-btn green" style="padding:10px;" onclick="submitCreateNewRoomModal()">✅ إنشاء ودخول</button>
+        <button type="button" class="ra-btn red" style="padding:10px;" onclick="closeCreateNewRoomModal()">إلغاء</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(createRoomModal);
+
+  const newRoomInp = document.getElementById("dola-new-room-input");
+  if (newRoomInp) {
+    newRoomInp.addEventListener("keydown", function(e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        window.submitCreateNewRoomModal();
+      }
+    });
+  }
 
   function getActiveRoomIdSafe() {
     if (typeof activeRoomId !== "undefined" && activeRoomId) return String(activeRoomId);
@@ -196,17 +223,44 @@
     }
   };
 
-  window.createNewRoom = async function() {
+  window.createNewRoom = function() {
+    const inp = document.getElementById("dola-new-room-input");
+    const err = document.getElementById("dola-create-room-err");
+    if (err) err.style.display = "none";
+    if (inp) inp.value = "";
+    createRoomModal.classList.add("open");
+    setTimeout(() => { if (inp) inp.focus(); }, 80);
+  };
+  window.createRoom = window.createNewRoom;
+
+  window.closeCreateNewRoomModal = function() {
+    const inp = document.getElementById("dola-new-room-input");
+    if (inp) inp.blur();
+    if (document.activeElement) document.activeElement.blur();
+    createRoomModal.classList.remove("open");
+  };
+
+  window.submitCreateNewRoomModal = async function() {
     if (isCreatingRoom) return;
+    const inp = document.getElementById("dola-new-room-input");
+    const err = document.getElementById("dola-create-room-err");
+    const trimmed = inp ? inp.value.trim() : "";
+
+    if (trimmed.length < 2) {
+      if (err) {
+        err.innerText = "⚠️ اسم الغرفة يجب أن يكون حرفين على الأقل!";
+        err.style.display = "block";
+      }
+      if (inp) inp.focus();
+      return;
+    }
+
+    if (inp) inp.blur();
+    if (document.activeElement) document.activeElement.blur();
+    createRoomModal.classList.remove("open");
+
     isCreatingRoom = true;
     try {
-      const roomTitle = prompt("اكتب اسم غرفتك الجديدة:");
-      if (!roomTitle) return;
-      const trimmed = roomTitle.trim();
-      if (trimmed.length < 2) {
-        alert("⚠️ اسم الغرفة يجب أن يكون حرفين على الأقل!");
-        return;
-      }
       const uidSafe = (typeof userId !== "undefined" && userId) ? String(userId) : String(localStorage.getItem("dola_uid") || Date.now());
       const unameSafe = (typeof username !== "undefined" && username) ? String(username) : String(localStorage.getItem("dola_uname") || uidSafe);
       const newId = "room_" + uidSafe + "_" + Math.floor(100 + Math.random() * 900);
@@ -222,13 +276,12 @@
       } else {
         await window.loadRoomsList();
       }
-    } catch (err) {
-      alert("❌ خطأ أثناء إنشاء الغرفة: " + (err && err.message ? err.message : String(err)));
+    } catch (e) {
+      alert("❌ خطأ أثناء إنشاء الغرفة: " + (e && e.message ? e.message : String(e)));
     } finally {
       isCreatingRoom = false;
     }
   };
-  window.createRoom = window.createNewRoom;
 
   function ensureAdminNavButton() {
     const roomNav = document.getElementById("dola-room-nav");
@@ -307,6 +360,8 @@
   window.submitRoomPassword = function(rId) {
     const inp = document.getElementById("rp-entry-inp");
     const entered = inp ? inp.value.trim() : "";
+    if (inp) inp.blur();
+    if (document.activeElement) document.activeElement.blur();
     if (!currentRoomObj || !currentRoomObj.password) { passModal.classList.remove("open"); return; }
     if (entered === String(currentRoomObj.password)) {
       sessionStorage.setItem("dola_rpass_" + rId, entered);
@@ -318,6 +373,7 @@
   };
 
   window.abortLockedRoom = function() {
+    if (document.activeElement) document.activeElement.blur();
     passModal.classList.remove("open");
     if (typeof exitCurrentRoom === "function") { try { exitCurrentRoom(); } catch (e) {} }
     else if (typeof activeRoomId !== "undefined") { activeRoomId = null; }
