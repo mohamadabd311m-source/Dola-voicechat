@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Owner, Moderators & Agency Target Badge Panel (v27 - Exact #room-title Hook)
+// Dola VoiceChat - Room Owner, Moderators & Agency Target Badge Panel (v28 - Sleek Sub-Header Target Pill)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
@@ -51,27 +51,33 @@
       background: rgba(18, 18, 36, 0.78) !important;
     }
 
-    /* Compact Agency / Target Pill next to #room-title */
+    /* Compact Sub-Header Bar right beneath Room Title */
+    #dola-room-subbar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 2px 6px 4px 6px;
+      margin-bottom: 2px;
+      direction: rtl;
+    }
     #dola-room-target-pill {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      margin-right: 6px;
-      padding: 3px 9px;
-      border-radius: 14px;
-      background: rgba(25, 20, 48, 0.90);
-      border: 1px solid #ffd700;
+      gap: 5px;
+      padding: 2px 10px;
+      border-radius: 12px;
+      background: rgba(20, 18, 42, 0.82);
+      border: 1px solid rgba(255, 215, 0, 0.65);
       color: #ffd700;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: bold;
       cursor: pointer;
-      vertical-align: middle;
       white-space: nowrap;
-      flex-shrink: 0;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.55);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+      backdrop-filter: blur(3px);
     }
     #dola-room-target-pill.agency-pill {
-      background: linear-gradient(90deg, rgba(180, 110, 0, 0.90), rgba(160, 0, 60, 0.90));
+      background: linear-gradient(90deg, rgba(175, 105, 0, 0.88), rgba(155, 0, 58, 0.88));
       border-color: #ffe082;
       color: #fff;
     }
@@ -337,27 +343,35 @@
   }
 
   function renderRoomTargetHeaderPill(rObj) {
-    const titleEl = document.getElementById("room-title") || document.querySelector(".room-header span, .room-header div");
-    if (!titleEl) return;
+    const roomHeader = document.querySelector(".room-header");
+    const micsGrid = document.getElementById("mics-grid");
+    const anchorParent = roomHeader ? roomHeader.parentElement : (micsGrid ? micsGrid.parentElement : null);
+    if (!anchorParent) return;
 
-    let pill = document.getElementById("dola-room-target-pill");
-    if (!pill) {
-      pill = document.createElement("span");
-      pill.id = "dola-room-target-pill";
-      pill.onclick = function(e) {
-        e.stopPropagation();
-        window.openRoomTargetDetailsModal();
-      };
-      if (titleEl.parentElement) {
-        titleEl.parentElement.insertBefore(pill, titleEl.nextSibling);
+    let subBar = document.getElementById("dola-room-subbar");
+    if (!subBar) {
+      subBar = document.createElement("div");
+      subBar.id = "dola-room-subbar";
+      subBar.innerHTML = `<span id="dola-room-target-pill"></span>`;
+      if (roomHeader && roomHeader.nextSibling) {
+        anchorParent.insertBefore(subBar, roomHeader.nextSibling);
+      } else if (micsGrid) {
+        anchorParent.insertBefore(subBar, micsGrid);
       } else {
-        titleEl.appendChild(pill);
+        anchorParent.appendChild(subBar);
       }
     }
 
+    const pill = document.getElementById("dola-room-target-pill");
+    if (!pill) return;
+    pill.onclick = function(e) {
+      e.stopPropagation();
+      window.openRoomTargetDetailsModal();
+    };
+
     const info = computeRoomTargetProgress(rObj);
     pill.className = info.isAgency ? "agency-pill" : "";
-    pill.innerText = `${info.isAgency ? "👑" : "🏆"} Lv.${info.lvl} • ${info.pct}%`;
+    pill.innerText = `${info.isAgency ? "👑 وكالة" : "🏆 الغرفة"} Lv.${info.lvl} • ${info.pct}% ▾`;
   }
 
   window.openRoomTargetDetailsModal = function() {
@@ -1022,6 +1036,8 @@
         drawer.classList.remove("open");
         passModal.classList.remove("open");
         targetDetailsModal.classList.remove("open");
+        const subBar = document.getElementById("dola-room-subbar");
+        if (subBar) subBar.remove();
         applyRoomBackground("");
 
         const dirRooms = await fbGet("rooms_directory").catch(() => null);
