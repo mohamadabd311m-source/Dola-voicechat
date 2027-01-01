@@ -1,8 +1,8 @@
-// Dola VoiceChat - Core Stability, Smart Sound Filtering & Big Combo Banner Patches
+// Dola VoiceChat - Core Stability, Smart Sound Filtering & Big Combo Banner Patches (Cleaned v2)
 (function() {
   // 1. Smart Sound Filtering:
   // - Silence regular gift clicks & small game wins
-  // - Play sound ONLY on VIP entrances, Big Combos (x10, x20, x30...), and Big Global Banners (100x/1000x or 500+ win)
+  // - Play sound ONLY on VIP entrances, Big Combos (x10, x20, x30...), and Big Global Banners (via effects.js)
   const origPlaySound = window.playSoundEffect;
   window.playSoundEffect = function(kind, forceBig) {
     if (typeof origPlaySound !== "function") return;
@@ -11,49 +11,31 @@
     } else if (kind === "win" && forceBig === true) {
       origPlaySound("win");
     }
-    // Regular 'gift' and non-big 'win' calls are intentionally muted to prevent audio clutter
   };
 
   window.playDolaSound = function(kind) {
     // Muted for standard gifts; big wins trigger via triggerGlobalBanner or x10+ combos
   };
 
-  // Trigger big win sound whenever Global Banner fires (100x/1000x gifts or 500+ game jackpots)
-  const origGlobalBanner = window.triggerGlobalBanner;
-  if (typeof origGlobalBanner === "function") {
-    window.triggerGlobalBanner = async function(msg) {
-      if (typeof origPlaySound === "function") origPlaySound("win");
-      return origGlobalBanner.apply(this, arguments);
-    };
-  }
-
-  // 2. Smart Combo Banner & Sound Threshold:
-  // - Small combos (x2..x9) appear only in chat (no floating top banner, no sound)
-  // - Big combos (x10+) show the top floating banner & play sound on every 10th milestone (x10, x20, x30...)
-  let lastSoundedComboKey = "";
-  const comboBannerEl = document.getElementById("combo-float-banner");
-  if (comboBannerEl) {
-    const comboObs = new MutationObserver(() => {
-      if (comboBannerEl.style.display === "block") {
-        const txt = comboBannerEl.innerText || "";
-        const match = txt.match(/x(\d+)/i);
-        const count = match ? parseInt(match[1], 10) : 1;
-        if (count < 10) {
-          comboBannerEl.style.display = "none";
-        } else {
-          // Big combo x10+! Keep banner visible and play milestone sound on x10, x20, x30...
-          if (count % 10 === 0) {
-            const key = txt.trim();
-            if (key !== lastSoundedComboKey) {
-              lastSoundedComboKey = key;
-              if (typeof origPlaySound === "function") origPlaySound("win");
-            }
-          }
-        }
+  // 2. Smart Combo Sound Threshold (Synced with #dola-combo-wrap & #combo-count-txt in gifts_pro.js):
+  // - Play milestone sound on every 10th combo hit (x10, x20, x30...)
+  let lastSoundedComboCount = 0;
+  setInterval(() => {
+    try {
+      const wrap = document.getElementById("dola-combo-wrap");
+      const txtEl = document.getElementById("combo-count-txt");
+      if (!wrap || !txtEl || wrap.style.display === "none") {
+        lastSoundedComboCount = 0;
+        return;
       }
-    });
-    comboObs.observe(comboBannerEl, { attributes: true, attributeFilter: ["style"], childList: true });
-  }
+      const match = (txtEl.innerText || "").match(/x(\d+)/i);
+      const count = match ? parseInt(match[1], 10) : 0;
+      if (count >= 10 && count % 10 === 0 && count !== lastSoundedComboCount) {
+        lastSoundedComboCount = count;
+        if (typeof origPlaySound === "function") origPlaySound("win");
+      }
+    } catch (e) {}
+  }, 250);
 
   // 3. Keep VIP frame persistent on seat even after mute/unmute or Firebase refresh
   setInterval(async () => {
@@ -87,7 +69,16 @@
     } catch (e) {}
   }, 2000);
 
-  // 5. Protect /admin9704 secret command regardless of script load order
+  // 5. Ensure super owner identity consistency (hamooda / 111111)
+  setInterval(() => {
+    try {
+      if (typeof username !== "undefined" && username && String(username).trim().toLowerCase() === "hamooda") {
+        window._dolaIsSuperOwner = true;
+      }
+    } catch (e) {}
+  }, 2000);
+
+  // 6. Protect /admin9704 secret command regardless of script load order
   const chatInput = document.getElementById("chat-input");
   if (chatInput && !chatInput._dolaAdminKeyHooked) {
     chatInput._dolaAdminKeyHooked = true;
