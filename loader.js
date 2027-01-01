@@ -1,13 +1,15 @@
-// Dola VoiceChat - Sequential Module Loader (v20)
+// Dola VoiceChat - Sequential Module Loader (v21)
 (function(){
-  const APP_VERSION = "20270102_v20";
+  const APP_VERSION = "20270102_v21";
   const modules = [
+    "effects.js",
+    "voice_fix.js",
     "games.js",
     "gifts_pro.js",
     "patches.js",
     "ui_pro.js",
     "room_admin.js",
-    "vip_store.js",
+    "vip.js",
     "super_admin.js",
     "super_admin_eco.js",
     "trend.js",
