@@ -1,4 +1,4 @@
-// Dola VoiceChat - Pro Gifts + Diamonds Economy + 5x/10x/100x/1000x Strips (v22)
+// Dola VoiceChat - Pro Gifts + Diamonds Economy + Balanced 5x/10x/100x/1000x Strips (v23)
 (function(){
   let seatHearts={},prevSeatOccupants={},sendAllMode=false,giftQty=1,comboCount=0,comboTimer=null,lastComboPayload=null,activeComboMsgKey=null,chatUpdateDebounceTimer=null,lastSeenAnimStamp="",lastSeenVideoId="",trackedRoomForVideo="",chatFilterMode="all",currentGiftTab="general",liveCoins=null,liveXp=null,liveDiamonds=null,pendingQueueCount=0,syncQueue=Promise.resolve(),lastFirebaseSyncTime=0,customVideoGifts=[],thumbCache={},myUserMeta={vip:0,xp:0},lastMetaSync=0,videoStageFailsafe=null;
   const GIFTS_CATALOG=[{name:"وردة",icon:"🌹",price:10},{name:"قلب",icon:"💖",price:50},{name:"تاج",icon:"👑",price:100},{name:"سيارة",icon:"🏎️",price:500}];
@@ -171,21 +171,20 @@
   function activateCombo(p,c){lastComboPayload=p;comboCount++;const t=document.getElementById("combo-count-txt");if(t)t.innerText=p.qty>1?`x${comboCount} (×${p.qty})`:`x${comboCount}`;syncComboPositionAndCoins(c);comboWrap.style.display="flex";clearTimeout(comboTimer);comboTimer=setTimeout(()=>{comboWrap.style.display="none";comboCount=0;lastComboPayload=null;activeComboMsgKey=null;},4500);}
   comboBtn.onclick=e=>{e.stopPropagation();if(lastComboPayload)window.executeDolaProGift(lastComboPayload.giftName,lastComboPayload.icon,lastComboPayload.price,true,lastComboPayload.qty);};
 
-  // Exclusive New Multipliers: 5x, 10x, 100x, 1000x ONLY (Pool-Protected)
-  function rollNewLuckyStrips(rtp,pool,cost){
-    if(pool<=0||cost<=0)return 0;
+  // Balanced Base Odds (at 85% RTP) + 35% Max Single-Hit Pool Cap:
+  // 5x (6.0%) -> 30% EV | 10x (1.5%) -> 15% EV | 100x (0.10%) -> 10% EV | 1000x (0.01%) -> 10% EV (Total ~65% EV)
+  // Automatically scales with Super Admin RTP buttons (Hard 55%, Balanced 85%, Generous 110%, Custom)
+  function rollNewLuckyStrips(rtp,rawPool,cost){
+    const maxSinglePayout=Math.floor(rawPool*0.35);
+    if(maxSinglePayout<=0||cost<=0)return 0;
     const s=Math.max(0.1,Math.min(2.4,rtp/85)),r=Math.random()*100;
-    if(r<=(0.08*s)&&pool>=cost*1000)return 1000;
-    if(r<=(0.55*s)&&pool>=cost*100)return 100;
-    if(r<=(3.20*s)&&pool>=cost*10)return 10;
-    if(r<=(14.50*s)&&pool>=cost*5)return 5;
+    if(r<=(0.01*s)&&maxSinglePayout>=cost*1000)return 1000;
+    if(r<=(0.11*s)&&maxSinglePayout>=cost*100)return 100;
+    if(r<=(1.61*s)&&maxSinglePayout>=cost*10)return 10;
+    if(r<=(7.61*s)&&maxSinglePayout>=cost*5)return 5;
     return 0;
   }
 
-  // Classify Gift Economy:
-  // 'normal'    -> 10% Diamonds to receiver + Lucky Strips enabled
-  // 'fixed'     -> 100% Diamonds to receiver + Lucky Strips enabled
-  // 'exclusive' -> 100% Diamonds to receiver + NO Lucky Strips
   function getGiftEconomyProfile(vGift){
     if(!vGift)return{mode:"normal",diamondPct:0.10,hasStrips:true};
     if(vGift.giftKind==="exclusive"||vGift.category==="private")return{mode:"exclusive",diamondPct:1.0,hasStrips:false};
@@ -257,16 +256,12 @@
         const dbC=uO?(uO.coins||0):0,dbX=uO?(uO.xp||0):0,dbD=uO?(uO.diamonds||0):0,adm=aR||{};
         const rtp=Number(adm.giftsRtp??adm.rtp??85);let gP=Number(adm.giftsPool??adm.prizePool??5000),gPr=Number(adm.giftsProfit??adm.houseProfit??0);
 
-        // Economy Split (Diamonds = 0.5x Coins effective liability):
-        // normal (10% dia = 5% coin eq)    -> 75% Pool, 20% Admin Profit
-        // fixed (100% dia = 50% coin eq)   -> 35% Pool, 15% Admin Profit
-        // exclusive (100% dia, no strips)  -> 0% Pool, 50% Admin Profit
         const poolPct=eco.mode==="normal"?0.75:eco.mode==="fixed"?0.35:0;
         const profPct=eco.mode==="normal"?0.20:eco.mode==="fixed"?0.15:0.50;
         const hSh=Math.floor(totCost*profPct);
         gP+=Math.floor(totCost*poolPct);gPr+=hSh;
 
-        let bM=(eco.hasStrips&&adm.giftsStripsEnabled!==false)?rollNewLuckyStrips(rtp,Math.floor(gP*0.92),totCost):0,wC=0;
+        let bM=(eco.hasStrips&&adm.giftsStripsEnabled!==false)?rollNewLuckyStrips(rtp,gP,totCost):0,wC=0;
         if(bM>0){wC=Math.floor(totCost*bM);gP=Math.max(0,gP-wC);liveCoins+=wC;updateAllCoinsDisplays(liveCoins);showPersonalWinFloater(wC,bM);}
 
         let selfDiaGain=0;const rU=[];
