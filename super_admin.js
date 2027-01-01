@@ -1,4 +1,4 @@
-// Dola VoiceChat - Super Admin Panel (v21 - Custom Gift RTP Button 10%-200% + Unified VIP)
+// Dola VoiceChat - Super Admin Panel (v22 - Native-Free Smooth PIN Modal with Auto Keyboard Dismiss)
 (function() {
   const OWNER_USERNAME = "hamooda";
   const OWNER_PIN = "9704";
@@ -80,6 +80,20 @@
       cursor: pointer !important;
       box-shadow: 0 4px 12px rgba(0,0,0,0.5) !important;
     }
+    #sa-pin-gate-modal {
+      display: none; position: fixed; inset: 0; background: rgba(6, 6, 16, 0.92);
+      z-index: 2147483647; align-items: center; justify-content: center; padding: 16px; direction: rtl;
+    }
+    #sa-pin-gate-modal.open { display: flex; }
+    .sa-pin-box {
+      width: 100%; max-width: 310px; background: #181832; border: 1.5px solid #ffd700;
+      border-radius: 18px; padding: 18px; text-align: center; box-shadow: 0 12px 35px rgba(0,0,0,0.95);
+    }
+    .sa-pin-field {
+      width: 100%; box-sizing: border-box; background: #0e0e1e; border: 1.5px solid #55558a;
+      color: #ffd700; padding: 11px; border-radius: 12px; font-size: 20px; font-weight: bold;
+      text-align: center; letter-spacing: 6px; margin: 12px 0; outline: none;
+    }
     #dola-super-admin-modal {
       display: none; position: fixed; inset: 0; background: rgba(6, 6, 16, 0.96);
       z-index: 2147483646; overflow-y: auto; padding: 14px; direction: rtl;
@@ -137,6 +151,32 @@
   `;
   document.head.appendChild(style);
 
+  const pinGate = document.createElement("div");
+  pinGate.id = "sa-pin-gate-modal";
+  pinGate.innerHTML = `
+    <div class="sa-pin-box">
+      <div style="font-size:28px;margin-bottom:4px;">🔐</div>
+      <div style="font-size:15px;font-weight:bold;color:#ffd700;">أدخل رمز المالك السري</div>
+      <input type="password" inputmode="numeric" id="sa-pin-input" class="sa-pin-field" placeholder="••••" maxlength="10">
+      <div id="sa-pin-err" style="color:#ff5252;font-size:12px;margin-bottom:8px;display:none;">❌ الرمز غير صحيح!</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button type="button" class="sa-btn gold" style="padding:10px;" onclick="submitOwnerPinGate()">✅ دخول</button>
+        <button type="button" class="sa-btn red" style="padding:10px;" onclick="closeOwnerPinGate()">إلغاء</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(pinGate);
+
+  const pinInputEl = document.getElementById("sa-pin-input");
+  if (pinInputEl) {
+    pinInputEl.addEventListener("keydown", function(e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        window.submitOwnerPinGate();
+      }
+    });
+  }
+
   const modal = document.createElement("div");
   modal.id = "dola-super-admin-modal";
   modal.innerHTML = `
@@ -160,16 +200,41 @@
 
   window.openSuperAdminPanel = function() {
     if (!isSuperOwner()) return;
-    const pin = prompt("🔐 أدخل رمز المالك السري:");
-    if (pin !== OWNER_PIN) {
-      if (pin !== null) alert("❌ الرمز غير صحيح!");
+    const inp = document.getElementById("sa-pin-input");
+    const err = document.getElementById("sa-pin-err");
+    if (err) err.style.display = "none";
+    if (inp) inp.value = "";
+    pinGate.classList.add("open");
+    setTimeout(() => { if (inp) inp.focus(); }, 80);
+  };
+
+  window.closeOwnerPinGate = function() {
+    const inp = document.getElementById("sa-pin-input");
+    if (inp) inp.blur();
+    if (document.activeElement) document.activeElement.blur();
+    pinGate.classList.remove("open");
+  };
+
+  window.submitOwnerPinGate = function() {
+    const inp = document.getElementById("sa-pin-input");
+    const err = document.getElementById("sa-pin-err");
+    const val = inp ? inp.value.trim() : "";
+    if (val !== OWNER_PIN) {
+      if (err) err.style.display = "block";
+      if (inp) { inp.value = ""; inp.focus(); }
       return;
     }
-    modal.classList.add("open");
-    switchSaTab("users");
+    if (inp) inp.blur();
+    if (document.activeElement) document.activeElement.blur();
+    pinGate.classList.remove("open");
+    setTimeout(() => {
+      modal.classList.add("open");
+      switchSaTab("users");
+    }, 60);
   };
 
   window.closeSuperAdminPanel = function() {
+    if (document.activeElement) document.activeElement.blur();
     modal.classList.remove("open");
   };
 
