@@ -1,4 +1,4 @@
-// Dola VoiceChat - Full-Screen Tab Views, Agency Gate for Cashout, Seat Emoji Reactions & DM Hooks (v21)
+// Dola VoiceChat - Full-Screen Tab Views, VIP Store Safe, Unified Formatting & Smooth Performance (v22)
 (function(){
   let currentLobbyTab="rooms",myProfilePhoto="",myCurrentVip=0,myCustomIdFrame="",myDiamonds=0,myAgencyInfo=null,myPendingAgencyInvite=null,userPhotosCache={},userMetaCache={},lastPhotoFetchTime=0,lastSeenReactionId="",trackedRoomForReaction="";
   const DEFAULT_AVATAR_SVG="data:image/svg+xml;utf8,"+encodeURIComponent('<svg xmlns="http://w3.org" viewBox="0 0 120 120"><circle cx="60" cy="60" r="60" fill="#1e2436"/><circle cx="60" cy="45" r="21" fill="#8fa3b8"/><path d="M22 106 C22 79, 98 79, 98 106 Z" fill="#8fa3b8"/></svg>');
@@ -120,7 +120,7 @@
   window.declineAgencyInvite=async function(){if(!userId)return;await fbSet("users/"+userId+"/agencyInvite",null).catch(()=>{});myPendingAgencyInvite=null;buildProProfileCard();};
   window.copyDolaUserId=u=>{const c=String(u||"");if(!c)return;if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(c).catch(()=>{});else{const t=document.createElement("textarea");t.value=c;document.body.appendChild(t);t.select();try{document.execCommand("copy");}catch(e){}t.remove();}if(typeof showToast==="function")showToast("📋 تم نسخ الـ ID: "+c);};
   window.sendGiftToMiniTarget=t=>{miniProfileModal.classList.remove("open");if(typeof selectTarget==="function")selectTarget(String(t));else window.selectedTarget=String(t);window.toggleGiftsDrawer(true);};
-  window.openPrivateChatFromCard=function(tUid,tName){miniProfileModal.classList.remove("open");if(typeof window.openDolaPrivateConversation==="function")window.openDolaPrivateConversation(String(tUid),String(tName||tUid));else alert("💬 جاري تحميل نظام الرسائل الخاصة...");};
+  window.openPrivateChatFromCard=function(tUid,tName){miniProfileModal.classList.remove("open");if(typeof window.openDolaPrivateConversation==="function")window.openDolaPrivateConversation(String(tUid),String(tName||tUid));};
 
   function buildIdFrameBadgeHtml(uid,vipLvl,customFrame){
     if(customFrame){const cls=/^x\d+/i.test(customFrame)?"custom-crest":"custom-std";return '<div class="pro-id-frame-wrap '+cls+'"><img class="pro-id-frame-img" src="'+customFrame+'" alt=""><span class="pro-id-text">ID: '+uid+'</span></div>';}
@@ -168,7 +168,15 @@
 
   function buildProProfileCard(){
     const profModal=document.getElementById("profile-modal");if(!profModal)return;
-    Array.from(profModal.children).forEach(ch=>{const id=ch.id||"";if(ch.classList.contains("modal-header")||id==="dola-pro-profile-card"||id==="vip-store-section"||id==="sa-profile-entry-btn"||id==="dola-profile-logout-btn"||id==="pro-logout-btn")return;ch.style.display="none";});
+    // Keep VIP store section & all VIP elements strictly visible!
+    Array.from(profModal.children).forEach(ch=>{
+      const id=ch.id||"";
+      if(ch.classList.contains("modal-header")||id==="dola-pro-profile-card"||id.includes("vip")||ch.className.includes("vip")||id==="sa-profile-entry-btn"||id==="dola-profile-logout-btn"||id==="pro-logout-btn"){
+        ch.style.display="";
+        return;
+      }
+      ch.style.display="none";
+    });
     let card=document.getElementById("dola-pro-profile-card");
     if(!card){card=document.createElement("div");card.id="dola-pro-profile-card";const h=profModal.querySelector(".modal-header");if(h&&h.nextSibling)profModal.insertBefore(card,h.nextSibling);else profModal.insertBefore(card,profModal.firstChild);}
     const uName=(typeof username!=="undefined"&&username)?username:"مستخدم",uId=(typeof userId!=="undefined"&&userId)?userId:"---";
@@ -228,6 +236,7 @@
         myCustomIdFrame=(typeof u.customIdFrame==="string"&&u.customIdFrame.trim())?u.customIdFrame.trim():"";
         const rawVip=Number(u.vip??u.vipLevel??0),rawExp=Number(u.vipExpire??u.vipExpiry??0);
         myCurrentVip=(rawVip>0&&(!rawExp||Date.now()<=rawExp))?rawVip:0;
+        window._dolaLiveVip=myCurrentVip;
         myPendingAgencyInvite=(u.agencyInvite&&u.agencyInvite.agencyId)?u.agencyInvite:null;
       }
       let foundAgency=null;
@@ -324,7 +333,7 @@
       emojiPickerBar.classList.remove("open");
       const gMod=document.getElementById("games-modal");if(gMod&&gMod.style.display==="block"&&typeof toggleGamesModal==="function")toggleGamesModal(false);
       panel.classList.add("drawer-open");document.body.classList.add("gifts-open");
-      const dCoins=document.getElementById("drawer-coins-val");if(dCoins&&typeof currentCoins!=="undefined")dCoins.innerText=currentCoins;
+      const dCoins=document.getElementById("drawer-coins-val");if(dCoins&&typeof currentCoins!=="undefined")dCoins.innerText=Math.floor(currentCoins).toLocaleString();
       if(typeof renderSeatsAndTargets==="function")renderSeatsAndTargets();
     }else{panel.classList.remove("drawer-open");document.body.classList.remove("gifts-open");}
   };
@@ -356,28 +365,35 @@
     window.scrollTo({top:0,behavior:"smooth"});
   };
 
+  let lastRxPoll=0;
   setInterval(async()=>{
     try{
+      // Pause heavy DOM loops while playing games so Rocket & Plinko run at full 60fps
+      if(window.isPlayingGame)return;
       const isLoggedIn=(typeof userId!=="undefined"&&!!userId),inRoom=(typeof activeRoomId!=="undefined"&&!!activeRoomId);
       if(!isLoggedIn){document.body.classList.remove("dola-pro-ui","in-room","gifts-open","tab-rooms","tab-trend","tab-games","tab-messages","tab-profile");slimTop.style.display="none";lobbyNav.style.display="none";roomNav.style.display="none";return;}
       document.body.classList.add("dola-pro-ui");
       if(Date.now()-lastPhotoFetchTime>14000){lastPhotoFetchTime=Date.now();syncMyProfileData();}
       if(typeof currentCoins!=="undefined"){
-        const ce=document.getElementById("slim-coins-val");if(ce)ce.innerText=currentCoins;
-        const de=document.getElementById("slim-dia-val");if(de)de.innerText=myDiamonds;
-        const dc=document.getElementById("drawer-coins-val");if(dc)dc.innerText=currentCoins;
+        const fmtCoins=Math.floor(currentCoins).toLocaleString();
+        const ce=document.getElementById("slim-coins-val");if(ce&&ce.innerText!==fmtCoins)ce.innerText=fmtCoins;
+        const de=document.getElementById("slim-dia-val");if(de)de.innerText=myDiamonds.toLocaleString();
+        const dc=document.getElementById("drawer-coins-val");if(dc&&dc.innerText!==fmtCoins)dc.innerText=fmtCoins;
       }
       if(inRoom){
         document.body.classList.add("in-room");slimTop.style.display="none";lobbyNav.style.display="none";roomNav.style.display="flex";decorateChairsWithOccupants();
         const rIdNow=String(activeRoomId);
         if(trackedRoomForReaction!==rIdNow){trackedRoomForReaction=rIdNow;lastSeenReactionId="";}
-        fbGet("rooms/"+rIdNow+"/last_reaction").then(rx=>{
-          if(rx&&rx.id&&rx.id!==lastSeenReactionId){
-            lastSeenReactionId=rx.id;
-            const isFresh=!rx.time||(Date.now()-Number(rx.time)<5000);
-            if(isFresh&&String(rx.uid||"")!==String(userId)&&rx.seat&&rx.emoji)showReactionOverSeat(Number(rx.seat),rx.emoji);
-          }
-        }).catch(()=>{});
+        if(Date.now()-lastRxPoll>800){
+          lastRxPoll=Date.now();
+          fbGet("rooms/"+rIdNow+"/last_reaction").then(rx=>{
+            if(rx&&rx.id&&rx.id!==lastSeenReactionId){
+              lastSeenReactionId=rx.id;
+              const isFresh=!rx.time||(Date.now()-Number(rx.time)<5000);
+              if(isFresh&&String(rx.uid||"")!==String(userId)&&rx.seat&&rx.emoji)showReactionOverSeat(Number(rx.seat),rx.emoji);
+            }
+          }).catch(()=>{});
+        }
         const mb=document.getElementById("rnav-mic-btn"),lb=document.getElementById("rnav-leave-mic");
         if(mb&&lb){
           if(typeof mySeat!=="undefined"&&mySeat){
@@ -395,5 +411,5 @@
         if(!gOpen&&!pOpen&&currentLobbyTab!=="rooms"&&currentLobbyTab!=="trend"&&currentLobbyTab!=="messages")updateTabHighlight("rooms");
       }
     }catch(e){}
-  },300);
+  },450);
 })();
