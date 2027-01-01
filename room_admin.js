@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Owner, Moderators & Agency Target Badge Panel (v26)
+// Dola VoiceChat - Room Owner, Moderators & Agency Target Badge Panel (v27 - Exact #room-title Hook)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
@@ -51,15 +51,15 @@
       background: rgba(18, 18, 36, 0.78) !important;
     }
 
-    /* Compact Agency / Target Pill next to Room Title */
+    /* Compact Agency / Target Pill next to #room-title */
     #dola-room-target-pill {
       display: inline-flex;
       align-items: center;
       gap: 4px;
       margin-right: 6px;
-      padding: 2px 9px;
+      padding: 3px 9px;
       border-radius: 14px;
-      background: rgba(25, 20, 48, 0.85);
+      background: rgba(25, 20, 48, 0.90);
       border: 1px solid #ffd700;
       color: #ffd700;
       font-size: 11px;
@@ -67,10 +67,11 @@
       cursor: pointer;
       vertical-align: middle;
       white-space: nowrap;
+      flex-shrink: 0;
       box-shadow: 0 2px 8px rgba(0,0,0,0.55);
     }
     #dola-room-target-pill.agency-pill {
-      background: linear-gradient(90deg, rgba(180, 110, 0, 0.85), rgba(160, 0, 60, 0.85));
+      background: linear-gradient(90deg, rgba(180, 110, 0, 0.90), rgba(160, 0, 60, 0.90));
       border-color: #ffe082;
       color: #fff;
     }
@@ -78,7 +79,6 @@
       transform: scale(0.95);
     }
 
-    /* Lobby Agency Card Styling */
     .room-card.agency-card {
       border: 1.5px solid #ffd700 !important;
       background: linear-gradient(90deg, #221a38, #191932) !important;
@@ -96,7 +96,6 @@
       vertical-align: middle;
     }
 
-    /* Room Target Details Modal */
     #dola-target-details-modal {
       display: none;
       position: fixed;
@@ -338,7 +337,7 @@
   }
 
   function renderRoomTargetHeaderPill(rObj) {
-    const titleEl = document.getElementById("room-title-display") || document.querySelector(".room-header h3, .room-top-bar h3");
+    const titleEl = document.getElementById("room-title") || document.querySelector(".room-header span, .room-header div");
     if (!titleEl) return;
 
     let pill = document.getElementById("dola-room-target-pill");
@@ -349,7 +348,11 @@
         e.stopPropagation();
         window.openRoomTargetDetailsModal();
       };
-      titleEl.appendChild(pill);
+      if (titleEl.parentElement) {
+        titleEl.parentElement.insertBefore(pill, titleEl.nextSibling);
+      } else {
+        titleEl.appendChild(pill);
+      }
     }
 
     const info = computeRoomTargetProgress(rObj);
@@ -360,7 +363,8 @@
   window.openRoomTargetDetailsModal = function() {
     const rObj = currentRoomObj || {};
     const info = computeRoomTargetProgress(rObj);
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const d = new Date();
+    const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const dailyPts = (rObj.dailyDate === todayStr) ? Number(rObj.dailyPoints || 0) : 0;
     const weeklyPts = Number(rObj.weeklyPoints || 0);
     const totalPts = Number(rObj.totalPoints || 0);
@@ -427,7 +431,6 @@
           weeklyPoints: Number(r.weeklyPoints || 0)
         }));
 
-      // Pin Certified Agencies at the top of the Lobby
       validRooms.sort((a, b) => {
         if (a.isAgency !== b.isAgency) return a.isAgency ? -1 : 1;
         return b.weeklyPoints - a.weeklyPoints;
@@ -1031,7 +1034,6 @@
         for (const roomKey of keys) {
           const r = Object.assign({}, (dirRooms && dirRooms[roomKey]) || {}, (allRooms && allRooms[roomKey]) || {});
           const isOfficial = (r.owner || "").trim() === "الإدارة" || roomKey === "DolaRoom1" || roomKey === "official_room";
-          // Never auto-delete Official rooms or Certified Agencies
           if (isOfficial || r.isAgency === true) continue;
 
           let hasActiveUser = false;
