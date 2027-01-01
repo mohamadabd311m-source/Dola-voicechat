@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Owner, Moderators & Agency Target Badge Panel (v28 - Sleek Sub-Header Target Pill)
+// Dola VoiceChat - Room Owner, Moderators, Stuck Seats Cleaner & Agency Target Badge Panel (v29)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
@@ -51,7 +51,6 @@
       background: rgba(18, 18, 36, 0.78) !important;
     }
 
-    /* Compact Sub-Header Bar right beneath Room Title */
     #dola-room-subbar {
       display: flex;
       align-items: center;
@@ -184,7 +183,7 @@
     .ra-btn.gold { border-color: #ffd700; color: #ffd700; }
     .ra-btn.red { border-color: #ff5252; color: #ff8a80; background: #361820; }
     .ra-btn.green { border-color: #00e676; color: #69f0ae; background: #143326; }
-    .ra-btn.cyan { border-color: #00e5ff; color: #84ffff; }
+    .ra-btn.cyan { border-color: #00e5ff; color: #84ffff; background: #102a36; }
     .ra-bg-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
     .ra-bg-chip { flex: 0 0 auto; padding: 7px 10px; border-radius: 10px; border: 1px solid #555; color: #fff; font-size: 11px; font-weight: bold; cursor: pointer; white-space: nowrap; }
     #dola-seat-action-modal, #dola-room-pass-modal, #dola-create-room-modal {
@@ -697,12 +696,74 @@
       <div class="ra-grid-2">
         <button class="ra-btn" onclick="raLockAllEmptySeats(true)">🔒 قفل المايكات الفارغة</button>
         <button class="ra-btn green" onclick="raLockAllEmptySeats(false)">🔓 فتح جميع المايكات</button>
+        <button class="ra-btn cyan" style="grid-column: span 2;" onclick="raCleanStuckSeats()">🧹 إنزال المعلقين من الكراسي</button>
         <button class="ra-btn red" onclick="raClearRoomChat()">🧹 مسح الدردشة</button>
         <button class="ra-btn gold" onclick="raSendRoomNotice()">📢 تنبيه بالغرفة</button>
       </div>
       ${ownerOnlyHtml}
     `;
   }
+
+  async function deduplicateMySeats(rId, activeSeatNum) {
+    if (!rId || typeof seatsData !== "object" || !seatsData) return;
+    const myUidStr = (typeof userId !== "undefined" && userId) ? String(userId) : "";
+    const myNameLower = (typeof username !== "undefined" && username) ? String(username).trim().toLowerCase() : "";
+
+    for (let i = 1; i <= 8; i++) {
+      if (i === activeSeatNum) continue;
+      const occ = seatsData["seat_" + i];
+      if (!occ || !occ.uid) continue;
+      const sameUid = myUidStr && String(occ.uid) === myUidStr;
+      const sameName = myNameLower && occ.uname && String(occ.uname).trim().toLowerCase() === myNameLower;
+      if (sameUid || sameName) {
+        delete seatsData["seat_" + i];
+        await fbSet(`rooms/${rId}/seats/seat_${i}`, null).catch(() => {});
+      }
+    }
+  }
+
+  window.raCleanStuckSeats = async function() {
+    const rId = getActiveRoomIdSafe();
+    if (!rId || !isRoomModerator(currentRoomObj)) return;
+    const sData = (await fbGet(`rooms/${rId}/seats`).catch(() => null)) || {};
+    const now = Date.now();
+    const myUidStr = (typeof userId !== "undefined" && userId) ? String(userId) : "";
+    const myNameLower = (typeof username !== "undefined" && username) ? String(username).trim().toLowerCase() : "";
+    const currentMySeat = (typeof mySeat !== "undefined" && mySeat) ? Number(mySeat) : 0;
+
+    let cleanedCount = 0;
+    const writes = [];
+
+    for (let i = 1; i <= 8; i++) {
+      const occ = sData["seat_" + i];
+      if (!occ || !occ.uid) continue;
+
+      const isMyDuplicate = (i !== currentMySeat) && (
+        (myUidStr && String(occ.uid) === myUidStr) ||
+        (myNameLower && occ.uname && String(occ.uname).trim().toLowerCase() === myNameLower)
+      );
+
+      const lastPing = Number(occ.lastPing || 0);
+      const isStaleOther = (i !== currentMySeat) && (!lastPing || (now - lastPing > 12000));
+
+      if (isMyDuplicate || isStaleOther) {
+        cleanedCount++;
+        if (typeof seatsData === "object" && seatsData) delete seatsData["seat_" + i];
+        writes.push(fbSet(`rooms/${rId}/seats/seat_${i}`, null).catch(() => {}));
+      }
+    }
+
+    if (writes.length > 0) {
+      await Promise.all(writes);
+      if (typeof renderSeatsAndTargets === "function") renderSeatsAndTargets();
+    }
+
+    if (typeof showToast === "function") {
+      showToast(cleanedCount > 0
+        ? `🧹 تم تنظيف وإنزال (${cleanedCount}) حساب معلق من الكراسي!`
+        : "✅ لا يوجد أي حساب معلق على الكراسي حالياً.");
+    }
+  };
 
   const origClickSeat = window.clickSeat;
   window.clickSeat = async function(seatNum) {
@@ -728,7 +789,13 @@
         return;
       }
     }
-    if (origClickSeat) return origClickSeat.apply(this, arguments);
+    if (origClickSeat) {
+      await origClickSeat.apply(this, arguments);
+      if (typeof mySeat !== "undefined" && mySeat) {
+        await deduplicateMySeats(rId, Number(mySeat));
+        if (typeof renderSeatsAndTargets === "function") renderSeatsAndTargets();
+      }
+    }
   };
 
   function openEmptySeatPopup(seatNum, isLocked) {
@@ -747,7 +814,14 @@
 
   window.raSitOnSeatDirectly = async function(seatNum) {
     seatPopup.classList.remove("open");
-    if (origClickSeat) await origClickSeat(seatNum);
+    if (origClickSeat) {
+      await origClickSeat(seatNum);
+      const rId = getActiveRoomIdSafe();
+      if (rId && typeof mySeat !== "undefined" && mySeat) {
+        await deduplicateMySeats(rId, Number(mySeat));
+        if (typeof renderSeatsAndTargets === "function") renderSeatsAndTargets();
+      }
+    }
   };
 
   function openSeatManagementPopup(seatNum, occ, ownerMode) {
@@ -990,6 +1064,10 @@
         };
         currentRoomObj = rObj;
 
+        if (typeof mySeat !== "undefined" && mySeat) {
+          await deduplicateMySeats(rId, Number(mySeat));
+        }
+
         if (!isAppSuperOwner() && isRoomOwner(rObj) && String(rObj.ownerId || "") !== String(userId)) {
           rObj.ownerId = String(userId);
           await fbSet(`rooms/${rId}/ownerId`, String(userId)).catch(() => {});
@@ -1075,4 +1153,3 @@
       roomSyncBusy = false;
     }
   }, 2000);
-})();
