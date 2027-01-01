@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Owner & Moderators Panel (v24 - Native-Free Smooth Create Room Modal + Auto Keyboard Dismiss)
+// Dola VoiceChat - Room Owner & Moderators Panel (v25 - Click-Through Global Banner + Smart Background Cache)
 (function() {
   const OWNER_NAME = "hamooda";
   let currentRoomObj = null;
@@ -15,6 +15,11 @@
 
   const style = document.createElement("style");
   style.innerHTML = `
+    /* Click-through Global Banner so Exit Room button is never blocked */
+    #global-banner {
+      pointer-events: none !important;
+      top: 44px !important;
+    }
     html.dola-bg-active,
     body.dola-bg-active {
       background-image: var(--dola-room-bg) !important;
@@ -132,6 +137,41 @@
         window.submitCreateNewRoomModal();
       }
     });
+  }
+
+  // Smart Background Cache Helpers (saves mobile bandwidth)
+  function getCachedRoomBg(rId, version) {
+    if (!rId || !version) return null;
+    try {
+      const savedVer = localStorage.getItem("dola_bgv_" + rId);
+      if (savedVer === String(version)) {
+        return localStorage.getItem("dola_bgd_" + rId) || null;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function saveCachedRoomBg(rId, version, bgData) {
+    if (!rId || !version || !bgData) return;
+    try {
+      // Keep cache clean by storing only current room background
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith("dola_bgv_") || k.startsWith("dola_bgd_")) && !k.endsWith(rId)) {
+          localStorage.removeItem(k);
+        }
+      }
+      localStorage.setItem("dola_bgv_" + rId, String(version));
+      localStorage.setItem("dola_bgd_" + rId, bgData);
+    } catch (e) {}
+  }
+
+  function clearCachedRoomBg(rId) {
+    if (!rId) return;
+    try {
+      localStorage.removeItem("dola_bgv_" + rId);
+      localStorage.removeItem("dola_bgd_" + rId);
+    } catch (e) {}
   }
 
   function getActiveRoomIdSafe() {
@@ -643,16 +683,28 @@
     if (typeof loadChat === "function") loadChat();
   };
 
+  async function saveRoomBgWithVersion(rId, bgData) {
+    const ver = String(Date.now());
+    lastCheckedRoomMeta = "";
+    saveCachedRoomBg(rId, ver, bgData);
+    await Promise.all([
+      fbSet(`rooms/${rId}/bgVersion`, ver).catch(() => {}),
+      fbSet(`rooms/${rId}/background`, bgData),
+      fbSet(`rooms_directory/${rId}/background`, bgData).catch(() => {})
+    ]);
+    if (currentRoomObj) {
+      currentRoomObj.background = bgData;
+      currentRoomObj.bgVersion = ver;
+    }
+    applyRoomBackground(bgData);
+  }
+
   window.raSetPresetBg = async function(idx) {
     const rId = getActiveRoomIdSafe();
     if (!rId || !isRoomOwner(currentRoomObj)) return;
     const bg = PRESET_BACKGROUNDS[idx];
     if (!bg) return;
-    lastCheckedRoomMeta = "";
-    await fbSet(`rooms/${rId}/background`, bg.css);
-    await fbSet(`rooms_directory/${rId}/background`, bg.css).catch(() => {});
-    if (currentRoomObj) currentRoomObj.background = bg.css;
-    applyRoomBackground(bg.css);
+    await saveRoomBgWithVersion(rId, bg.css);
     if (typeof showToast === "function") showToast(`🎨 تم تفعيل خلفية: ${bg.name}`);
   };
 
@@ -661,12 +713,7 @@
     if (!rId || !isRoomOwner(currentRoomObj)) return;
     const url = prompt("🔗 الصق رابط الصورة المباشر:");
     if (!url || !url.trim()) return;
-    const cleanUrl = url.trim();
-    lastCheckedRoomMeta = "";
-    await fbSet(`rooms/${rId}/background`, cleanUrl);
-    await fbSet(`rooms_directory/${rId}/background`, cleanUrl).catch(() => {});
-    if (currentRoomObj) currentRoomObj.background = cleanUrl;
-    applyRoomBackground(cleanUrl);
+    await saveRoomBgWithVersion(rId, url.trim());
     if (typeof showToast === "function") showToast("🖼️ تم تفعيل خلفية الرابط!");
   };
 
@@ -685,11 +732,7 @@
         canvas.height = Math.round(img.height * scale);
         canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL("image/jpeg", 0.65);
-        lastCheckedRoomMeta = "";
-        await fbSet(`rooms/${rId}/background`, dataUrl);
-        await fbSet(`rooms_directory/${rId}/background`, dataUrl).catch(() => {});
-        if (currentRoomObj) currentRoomObj.background = dataUrl;
-        applyRoomBackground(dataUrl);
+        await saveRoomBgWithVersion(rId, dataUrl);
         if (typeof showToast === "function") showToast("✅ تم تغيير خلفية الغرفة من الاستوديو!");
       };
       img.src = ev.target.result;
@@ -744,10 +787,24 @@
         verifyRoomPasswordGate(rId, rObj);
         await fbSet(`rooms/${rId}/presence/${userId}`, Date.now()).catch(() => {});
 
-        const metaSig = (rObj.background || "") + JSON.stringify(rObj.lockedSeats || {});
+        // Resolve background via Smart Cache first
+        const bgVer = rObj.bgVersion || (rObj.background ? String(rObj.background.length) : "");
+        let resolvedBg = rObj.background || "";
+        if (resolvedBg && bgVer) {
+          const cached = getCachedRoomBg(rId, bgVer);
+          if (cached) {
+            resolvedBg = cached;
+          } else {
+            saveCachedRoomBg(rId, bgVer, resolvedBg);
+          }
+        } else if (!resolvedBg) {
+          clearCachedRoomBg(rId);
+        }
+
+        const metaSig = bgVer + "|" + (resolvedBg ? resolvedBg.slice(0, 32) : "") + "|" + JSON.stringify(rObj.lockedSeats || {});
         if (metaSig !== lastCheckedRoomMeta) {
           lastCheckedRoomMeta = metaSig;
-          applyRoomBackground(rObj.background || "");
+          applyRoomBackground(resolvedBg);
         }
         syncLockedSeatsVisuals();
         ensureAdminNavButton();
