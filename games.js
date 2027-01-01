@@ -1,12 +1,12 @@
-// Dola VoiceChat - Games Module (Crash, Mines, Plinko + Keyboard-Safe Custom Bet Modal v3)
+// Dola VoiceChat - Games Module (Crash, Mines, Plinko + Rapid-Tap Lock & Keyboard-Safe Bet Modal v4)
 (function(){
   let gameWinRate = 75;
   let gamesEnabled = true;
   let activeNewGame = "crash";
   let gBet = 10;
 
-  let crashRunning = false, crashMult = 1.00, crashPoint = 1.00, crashInterval = null, crashBetPlaced = 0;
-  let minesRunning = false, minesBombsCount = 3, minesGrid = [], minesRevealed = [], minesMult = 1.00, minesBetPlaced = 0;
+  let crashRunning = false, crashMult = 1.00, crashPoint = 1.00, crashInterval = null, crashBetPlaced = 0, crashClickLock = false;
+  let minesRunning = false, minesBombsCount = 3, minesGrid = [], minesRevealed = [], minesMult = 1.00, minesBetPlaced = 0, minesClickLock = false;
   let plinkoDropping = false;
 
   const style = document.createElement("style");
@@ -20,9 +20,9 @@
     '.ng-stage{background:#121222;border:1px solid #2e2e4d;border-radius:15px;padding:12px;text-align:center;min-height:175px;display:flex;flex-direction:column;justify-content:center;align-items:center;position:relative}'+
     '.crash-sky{width:100%;height:110px;background:radial-gradient(circle at bottom,#1b2845,#0d0d1a);border-radius:12px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;margin-bottom:8px;border:1px solid #2c3e50}'+
     '.crash-mult-text{font-size:32px;font-weight:bold;color:#00e676;z-index:2;text-shadow:0 0 12px rgba(0,230,118,0.6)}'+
-    '.crash-rocket{position:absolute;bottom:10px;left:15px;font-size:28px;transition:transform 0.1s linear}'+
+    '.crash-rocket{position:absolute;bottom:10px;left:15px;font-size:28px;will-change:transform}'+
     '.mines-board{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;width:100%;max-width:240px;margin:8px auto}'+
-    '.mine-cell{aspect-ratio:1;background:#252542;border:1px solid #4a4a7a;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer;user-select:none;transition:0.15s}'+
+    '.mine-cell{aspect-ratio:1;background:#252542;border:1px solid #4a4a7a;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer;user-select:none;transition:0.12s}'+
     '.mine-cell:active{transform:scale(0.92)}'+
     '.mine-cell.safe{background:#1b3b2b;border-color:#00e676}'+
     '.mine-cell.bomb{background:#4a1515;border-color:#ff5252}'+
@@ -41,7 +41,7 @@
     '<div class="ng-cb-box">'+
       '<div style="font-size:15px;font-weight:bold;color:#ffd700;">✏️ تحديد مبلغ الرهان</div>'+
       '<div style="font-size:11px;color:#bbb;margin-top:3px;">اكتب المبلغ الذي تريد المراهنة به:</div>'+
-      '<input type="number" inputmode="numeric" id="ng-cb-input" class="ng-cb-inp" placeholder="مثال: 25">'+
+      '<input type="number" inputmode="numeric" id="ng-cb-input" class="ng-cb-inp" placeholder="مثال: 25" onkeydown="if(event.key===\'Enter\') submitCustomNewBetModal()">'+
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'+
         '<button type="button" class="play-btn" style="margin:0;padding:8px;" onclick="submitCustomNewBetModal()">✅ اعتماد</button>'+
         '<button type="button" class="play-btn" style="margin:0;padding:8px;background:#d32f2f;" onclick="closeCustomNewBetModal()">إلغاء</button>'+
@@ -79,16 +79,17 @@
     window.selectNewBet(val);
   };
 
-  async function syncIndependentGamesPool(poolDelta, profitDelta, payoutDelta) {
-    try {
-      if (typeof fbGet !== "function" || typeof fbSet !== "function") return;
-      const adm = (await fbGet("admin")) || {};
+  function syncIndependentGamesPool(poolDelta, profitDelta, payoutDelta) {
+    if (typeof fbGet !== "function" || typeof fbSet !== "function") return;
+    fbGet("admin").then(admRaw=>{
+      const adm = admRaw || {};
       let curPool = typeof adm.gamesPool === "number" ? adm.gamesPool : 5000;
       let curProfit = typeof adm.gamesProfit === "number" ? adm.gamesProfit : 0;
       curPool = Math.max(0, curPool + (poolDelta || 0) - (payoutDelta || 0));
       curProfit = Math.max(0, curProfit + (profitDelta || 0));
-      await Promise.all([fbSet("admin/gamesPool", curPool), fbSet("admin/gamesProfit", curProfit)]);
-    } catch (e) {}
+      fbSet("admin/gamesPool", curPool).catch(()=>{});
+      fbSet("admin/gamesProfit", curProfit).catch(()=>{});
+    }).catch(()=>{});
   }
 
   function applyGamesMaintenanceUI() {
@@ -221,14 +222,20 @@
     return Math.min(25.0, Math.max(1.03, parseFloat(raw.toFixed(2))));
   }
 
-  window.handleCrashAction = async function(){
+  window.handleCrashAction = function(){
+    if(crashClickLock) return;
     if(!gamesEnabled){ alert("🛠️ صالة الألعاب مغلقة حالياً للصيانة!"); return; }
+
+    crashClickLock = true;
+    setTimeout(()=>{ crashClickLock = false; }, 220);
+
     if(!crashRunning){
       if(typeof currentCoins === "undefined" || currentCoins < gBet){ alert("رصيدك لا يكفي للرهان!"); return; }
+      clearInterval(crashInterval);
       crashRunning = true;
       window.isPlayingGame = true;
       crashBetPlaced = gBet;
-      let newBal = currentCoins - crashBetPlaced;
+      const newBal = currentCoins - crashBetPlaced;
       updateCoinsUI(newBal);
       fbSet("users/"+userId+"/coins", newBal).catch(()=>{});
       syncIndependentGamesPool(Math.floor(crashBetPlaced*0.8), Math.floor(crashBetPlaced*0.2), 0);
@@ -243,7 +250,7 @@
       disp.style.color = "#00e676";
       disp.innerText = "1.00x";
       rocket.innerText = "🚀";
-      rocket.style.transform = "translate(0px, 0px)";
+      rocket.style.transform = "translate3d(0px, 0px, 0)";
       status.innerText = "الصاروخ ينطلق... اضغط سحب قبل الانفجار!";
       btn.style.background = "linear-gradient(90deg,#ffd700,#ff8c00)";
       btn.style.color = "#000";
@@ -251,13 +258,14 @@
 
       let step = 0;
       crashInterval = setInterval(()=>{
+        if(!crashRunning){ clearInterval(crashInterval); return; }
         step++;
         const inc = crashMult < 1.5 ? 0.02 : (crashMult < 3 ? 0.04 : 0.08);
         crashMult = parseFloat((crashMult + inc).toFixed(2));
         disp.innerText = crashMult.toFixed(2) + "x";
         const moveX = Math.min(210, step * 4);
         const moveY = Math.min(65, step * 1.3);
-        rocket.style.transform = "translate(" + moveX + "px, -" + moveY + "px)";
+        rocket.style.transform = "translate3d(" + moveX + "px, -" + moveY + "px, 0)";
         const potentialWin = Math.floor(crashBetPlaced * crashMult);
         btn.innerText = "💰 سحب الأرباح (" + potentialWin.toLocaleString() + " 🪙)";
 
@@ -273,16 +281,16 @@
           btn.style.color = "#fff";
           btn.innerText = "🚀 ابدأ الرهان (" + gBet.toLocaleString() + " 🪙)";
         }
-      }, 130);
+      }, 135);
     } else {
       clearInterval(crashInterval);
       crashRunning = false;
       window.isPlayingGame = false;
       const winAmt = Math.floor(crashBetPlaced * crashMult);
-      let newBal = currentCoins + winAmt;
+      const newBal = currentCoins + winAmt;
       updateCoinsUI(newBal);
-      await fbSet("users/"+userId+"/coins", newBal);
-      await syncIndependentGamesPool(0, 0, winAmt);
+      fbSet("users/"+userId+"/coins", newBal).catch(()=>{});
+      syncIndependentGamesPool(0, 0, winAmt);
       if(typeof playSoundEffect === "function") playSoundEffect("win", winAmt >= 500);
 
       const disp = document.getElementById("crash-mult-display");
@@ -295,7 +303,7 @@
       btn.innerText = "🚀 ابدأ الرهان (" + gBet.toLocaleString() + " 🪙)";
 
       if(winAmt >= 500 && typeof triggerGlobalBanner === "function"){
-        await triggerGlobalBanner("🚀 طيار محترف! (" + username + ") سحب الصاروخ عند " + crashMult.toFixed(2) + "x وربح " + winAmt.toLocaleString() + " كوينز!");
+        triggerGlobalBanner("🚀 طيار محترف! (" + username + ") سحب الصاروخ عند " + crashMult.toFixed(2) + "x وربح " + winAmt.toLocaleString() + " كوينز!").catch(()=>{});
       }
     }
   };
@@ -315,15 +323,20 @@
     return parseFloat(m.toFixed(2));
   }
 
-  window.handleMinesAction = async function(){
+  window.handleMinesAction = function(){
+    if(minesClickLock) return;
     if(!gamesEnabled){ alert("🛠️ صالة الألعاب مغلقة حالياً للصيانة!"); return; }
+
+    minesClickLock = true;
+    setTimeout(()=>{ minesClickLock = false; }, 220);
+
     if(!minesRunning){
       if(typeof currentCoins === "undefined" || currentCoins < gBet){ alert("رصيدك لا يكفي للرهان!"); return; }
       minesRunning = true;
       window.isPlayingGame = true;
       minesBetPlaced = gBet;
       minesBombsCount = parseInt(document.getElementById("mines-bombs-select").value) || 3;
-      let newBal = currentCoins - minesBetPlaced;
+      const newBal = currentCoins - minesBetPlaced;
       updateCoinsUI(newBal);
       fbSet("users/"+userId+"/coins", newBal).catch(()=>{});
       syncIndependentGamesPool(Math.floor(minesBetPlaced*0.8), Math.floor(minesBetPlaced*0.2), 0);
@@ -352,10 +365,10 @@
       minesRunning = false;
       window.isPlayingGame = false;
       const winAmt = Math.floor(minesBetPlaced * minesMult);
-      let newBal = currentCoins + winAmt;
+      const newBal = currentCoins + winAmt;
       updateCoinsUI(newBal);
-      await fbSet("users/"+userId+"/coins", newBal);
-      await syncIndependentGamesPool(0, 0, winAmt);
+      fbSet("users/"+userId+"/coins", newBal).catch(()=>{});
+      syncIndependentGamesPool(0, 0, winAmt);
       if(typeof playSoundEffect === "function") playSoundEffect("win", winAmt >= 500);
 
       revealAllMines();
@@ -366,12 +379,12 @@
       btn.innerText = "💣 ابدأ اللعب (" + gBet.toLocaleString() + " 🪙)";
 
       if(winAmt >= 500 && typeof triggerGlobalBanner === "function"){
-        await triggerGlobalBanner("💎 صائد الألماس! (" + username + ") ربح " + winAmt.toLocaleString() + " كوينز في لعبة المناجم!");
+        triggerGlobalBanner("💎 صائد الألماس! (" + username + ") ربح " + winAmt.toLocaleString() + " كوينز في لعبة المناجم!").catch(()=>{});
       }
     }
   };
 
-  window.clickMineCell = async function(idx){
+  window.clickMineCell = function(idx){
     if(!minesRunning || minesRevealed[idx]) return;
     const houseBias = Math.max(0, (80 - gameWinRate) / 140);
     if(minesGrid[idx] === "gem" && Math.random() < houseBias){
@@ -429,14 +442,14 @@
     }
   }
 
-  window.playPlinko = async function(){
+  window.playPlinko = function(){
     if(!gamesEnabled){ alert("🛠️ صالة الألعاب مغلقة حالياً للصيانة!"); return; }
     if(plinkoDropping) return;
     if(typeof currentCoins === "undefined" || currentCoins < gBet){ alert("رصيدك لا يكفي للرهان!"); return; }
     plinkoDropping = true;
     window.isPlayingGame = true;
     const bet = gBet;
-    let newBal = currentCoins - bet;
+    const newBal = currentCoins - bet;
     updateCoinsUI(newBal);
     fbSet("users/"+userId+"/coins", newBal).catch(()=>{});
     syncIndependentGamesPool(Math.floor(bet*0.8), Math.floor(bet*0.2), 0);
@@ -455,7 +468,7 @@
     let curStep = 0, curX = 130, curY = 12;
     const targetX = 22 + slotIndex * 36;
 
-    const anim = setInterval(async ()=>{
+    const anim = setInterval(()=>{
       curStep++;
       const progress = curStep / 12;
       const jitter = (curStep < 12) ? (Math.random() - 0.5) * 18 : 0;
@@ -467,16 +480,16 @@
         clearInterval(anim);
         const mult = slotMults[slotIndex];
         const winAmt = Math.floor(bet * mult);
-        newBal = currentCoins + winAmt;
-        updateCoinsUI(newBal);
-        await fbSet("users/"+userId+"/coins", newBal);
-        await syncIndependentGamesPool(0, 0, winAmt);
+        const afterBal = currentCoins + winAmt;
+        updateCoinsUI(afterBal);
+        fbSet("users/"+userId+"/coins", afterBal).catch(()=>{});
+        syncIndependentGamesPool(0, 0, winAmt);
 
         if(mult >= 1.0){
           if(typeof playSoundEffect === "function") playSoundEffect("win", winAmt >= 500);
           status.innerHTML = '<span style="color:#00e676;font-weight:bold;">⚪ نزلت في خانة ' + mult + 'x! ربحت ' + winAmt.toLocaleString() + ' كوينز!</span>';
           if(winAmt >= 500 && typeof triggerGlobalBanner === "function"){
-            await triggerGlobalBanner("⚪ ضربة بلينكو! (" + username + ") أسقط الكرة في " + mult + "x وربح " + winAmt.toLocaleString() + " كوينز!");
+            triggerGlobalBanner("⚪ ضربة بلينكو! (" + username + ") أسقط الكرة في " + mult + "x وربح " + winAmt.toLocaleString() + " كوينز!").catch(()=>{});
           }
         } else {
           status.innerHTML = '<span style="color:#ff9800;">نزلت في الوسط (' + mult + 'x) — استرديت ' + winAmt.toLocaleString() + ' كوينز.</span>';
