@@ -1,4 +1,4 @@
-// Dola VoiceChat - Super Admin Panel (v20 - Unified VIP Fields vip & vipExpire + sa-profile-entry-btn)
+// Dola VoiceChat - Super Admin Panel (v21 - Custom Gift RTP Button 10%-200% + Unified VIP)
 (function() {
   const OWNER_USERNAME = "hamooda";
   const OWNER_PIN = "9704";
@@ -133,6 +133,7 @@
     }
     .sa-mini-btn.danger { background: #4a151b; border-color: #ff5252; color: #ff8a80; }
     .sa-mini-btn.frame { background: #361b4d; border-color: #ce93d8; color: #f3e5f5; }
+    .sa-mini-btn.custom-rtp { background: #1b3a4b; border-color: #00e5ff; color: #84ffff; font-weight: bold; }
   `;
   document.head.appendChild(style);
 
@@ -260,10 +261,11 @@
             </div>
           </div>
           <div style="font-size:12px;color:#ffd700;margin-bottom:6px;">🎯 نسبة حظ أشرطة الطش: <b>${giftsRtp}%</b></div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;">
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px;">
             <button class="sa-mini-btn" onclick="saSetSubRtp('giftsRtp', 55)">صعب (55%)</button>
             <button class="sa-mini-btn" onclick="saSetSubRtp('giftsRtp', 85)">متوازن (85%)</button>
             <button class="sa-mini-btn" onclick="saSetSubRtp('giftsRtp', 110)">سخي (110%)</button>
+            <button class="sa-mini-btn custom-rtp" onclick="saPromptCustomRtp('giftsRtp', ${giftsRtp}, 'أشرطة الطش')">🎛️ مخصص</button>
           </div>
           <button class="sa-btn gold" style="width:100%;" onclick="saTopupSubPool('giftsPool', 'صندوق أشرطة الهدايا')">➕ تغذية صندوق الهدايا</button>
         </div>
@@ -286,10 +288,11 @@
             </div>
           </div>
           <div style="font-size:12px;color:#ffd700;margin-bottom:6px;">🎯 نسبة حظ الألعاب: <b>${gamesRtp}%</b></div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;">
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px;">
             <button class="sa-mini-btn" onclick="saSetSubRtp('gamesRtp', 50)">صعب (50%)</button>
             <button class="sa-mini-btn" onclick="saSetSubRtp('gamesRtp', 85)">متوازن (85%)</button>
             <button class="sa-mini-btn" onclick="saSetSubRtp('gamesRtp', 115)">سخي (115%)</button>
+            <button class="sa-mini-btn custom-rtp" onclick="saPromptCustomRtp('gamesRtp', ${gamesRtp}, 'الألعاب')">🎛️ مخصص</button>
           </div>
           <button class="sa-btn purple" style="width:100%;" onclick="saTopupSubPool('gamesPool', 'صندوق جوائز الألعاب')">➕ تغذية صندوق الألعاب</button>
         </div>
@@ -509,6 +512,22 @@
 
   window.saSetSubRtp = async function(key, val) {
     await fbSet(`admin/${key}`, val);
+    switchSaTab("economy");
+  };
+
+  window.saPromptCustomRtp = async function(key, currentVal, label) {
+    const raw = prompt(
+      `🎛️ تحديد نسبة حظ مخصصة لقسم (${label}):\n` +
+      `• النسبة الحالية: ${currentVal}%\n` +
+      `• أدخل رقماً من 10 إلى 200 (مثال: 35 لتهدئة السستم، 150 لتوليع السستم):`,
+      String(currentVal || 85)
+    );
+    if (raw === null) return;
+    const num = parseInt(raw.trim(), 10);
+    if (isNaN(num) || num < 10 || num > 200) {
+      return alert("❌ يرجى إدخال رقم صحيح بين 10 و 200!");
+    }
+    await fbSet(`admin/${key}`, num);
     switchSaTab("economy");
   };
 
