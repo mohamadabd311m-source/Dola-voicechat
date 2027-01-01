@@ -1,4 +1,4 @@
-// Dola VoiceChat - Pro Gifts (True Full-Bundle Multipliers, Floating +Coins, Clean Chat Filter & Silent Combo)
+// Dola VoiceChat - Pro Gifts (Full 10%-200% Custom RTP Adherence, Floating +Coins, Clean Chat Filter & Silent Combo)
 (function() {
   let seatHearts = {};
   let prevSeatOccupants = {};
@@ -624,7 +624,7 @@
 
   function rollYulaStripMultiplier(rtpPercent, availablePool, totalCost) {
     if (availablePool <= 0 || totalCost <= 0) return 0;
-    const scale = Math.max(0.2, Math.min(1.6, rtpPercent / 85));
+    const scale = Math.max(0.1, Math.min(2.4, rtpPercent / 85));
     const r = Math.random() * 100;
 
     if (r < (0.45 * scale) && availablePool >= totalCost * 25) {
