@@ -1,4 +1,4 @@
-// Dola VoiceChat - Pro Gifts + Diamonds Economy + Balanced 5x/10x/100x/1000x Strips (v23)
+// Dola VoiceChat - Pro Gifts + Diamonds Economy + Balanced 5x/10x/100x/1000x Strips (v24)
 (function(){
   let seatHearts={},prevSeatOccupants={},sendAllMode=false,giftQty=1,comboCount=0,comboTimer=null,lastComboPayload=null,activeComboMsgKey=null,chatUpdateDebounceTimer=null,lastSeenAnimStamp="",lastSeenVideoId="",trackedRoomForVideo="",chatFilterMode="all",currentGiftTab="general",liveCoins=null,liveXp=null,liveDiamonds=null,pendingQueueCount=0,syncQueue=Promise.resolve(),lastFirebaseSyncTime=0,customVideoGifts=[],thumbCache={},myUserMeta={vip:0,xp:0},lastMetaSync=0,videoStageFailsafe=null;
   const GIFTS_CATALOG=[{name:"وردة",icon:"🌹",price:10},{name:"قلب",icon:"💖",price:50},{name:"تاج",icon:"👑",price:100},{name:"سيارة",icon:"🏎️",price:500}];
@@ -171,9 +171,6 @@
   function activateCombo(p,c){lastComboPayload=p;comboCount++;const t=document.getElementById("combo-count-txt");if(t)t.innerText=p.qty>1?`x${comboCount} (×${p.qty})`:`x${comboCount}`;syncComboPositionAndCoins(c);comboWrap.style.display="flex";clearTimeout(comboTimer);comboTimer=setTimeout(()=>{comboWrap.style.display="none";comboCount=0;lastComboPayload=null;activeComboMsgKey=null;},4500);}
   comboBtn.onclick=e=>{e.stopPropagation();if(lastComboPayload)window.executeDolaProGift(lastComboPayload.giftName,lastComboPayload.icon,lastComboPayload.price,true,lastComboPayload.qty);};
 
-  // Balanced Base Odds (at 85% RTP) + 35% Max Single-Hit Pool Cap:
-  // 5x (6.0%) -> 30% EV | 10x (1.5%) -> 15% EV | 100x (0.10%) -> 10% EV | 1000x (0.01%) -> 10% EV (Total ~65% EV)
-  // Automatically scales with Super Admin RTP buttons (Hard 55%, Balanced 85%, Generous 110%, Custom)
   function rollNewLuckyStrips(rtp,rawPool,cost){
     const maxSinglePayout=Math.floor(rawPool*0.35);
     if(maxSinglePayout<=0||cost<=0)return 0;
@@ -341,5 +338,5 @@
         if(st!==lastSeenAnimStamp&&lm.giftAnim&&(Date.now()-lm.time<=8000)){lastSeenAnimStamp=st;if(lm.giftAnim.sender!==username)lm.giftAnim.seats.forEach(s=>flyGiftAnimation(lm.giftAnim.icon,s,lm.giftAnim.qty||1));}
       }
     }
-  },500);
+  },650);
 })();
