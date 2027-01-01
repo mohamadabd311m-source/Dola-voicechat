@@ -1,4 +1,4 @@
-// Dola VoiceChat - Room Admin Panel, Strict Pre-Entry Password Gate & Top Trend #1 Room Badge (v31)
+// Dola VoiceChat - Room Admin Panel, Pre-Entry Password Gate & Flicker-Free Agency/Trend Badges (v33)
 (function(){
   let roomAdminData={lockedSeats:{},mutedUsers:{},kickedUsers:{},mods:{},bgUrl:"",bgTheme:"default",password:"",roomName:"",ownerId:""};
   let isCurrentUserOwner=false,isCurrentUserMod=false,isApplyingBg=false,lastAppliedBgUrl="",lastAppliedBgTheme="";
@@ -31,7 +31,10 @@
     '.rpass-box{width:100%;max-width:310px;background:#181832;border:1.5px solid #ffd700;border-radius:18px;padding:16px;text-align:center;box-shadow:0 12px 35px rgba(0,0,0,0.95)}'+
     '.rpass-inp{width:100%;box-sizing:border-box;background:#0e0e1e;border:1.5px solid #55558a;color:#ffd700;padding:10px;border-radius:11px;font-size:15px;font-weight:bold;text-align:center;margin:10px 0;outline:none}'+
     '.trend-top1-room-card{border:2px solid #ffd700!important;background:linear-gradient(135deg,#2e2110 0%,#1a1530 100%)!important;box-shadow:0 4px 18px rgba(255,215,0,0.35)!important;position:relative}'+
-    '.trend-top1-badge{display:inline-flex;align-items:center;gap:4px;background:linear-gradient(90deg,#ff1744,#ff8f00);color:#fff;font-size:10.5px;font-weight:bold;padding:2px 9px;border-radius:10px;border:1px solid #ffd700;box-shadow:0 2px 8px rgba(255,23,68,0.5)}';
+    '.dola-room-badges-bar{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}'+
+    '.trend-top1-badge{display:inline-flex;align-items:center;gap:3px;background:linear-gradient(90deg,#ff1744,#ff8f00);color:#fff;font-size:10px;font-weight:bold;padding:2px 8px;border-radius:9px;border:1px solid #ffd700}'+
+    '.agency-room-badge{display:inline-flex;align-items:center;gap:3px;background:linear-gradient(90deg,#ffd700,#ffa000);color:#000;font-size:10px;font-weight:bold;padding:2px 8px;border-radius:9px}'+
+    '.locked-room-badge{display:inline-flex;align-items:center;gap:3px;background:rgba(255,82,82,0.22);border:1px solid #ff5252;color:#ff8a80;font-size:10px;font-weight:bold;padding:2px 7px;border-radius:9px}';
   document.head.appendChild(style);
 
   const adminModal=document.createElement("div");adminModal.id="dola-room-admin-modal";document.body.appendChild(adminModal);
@@ -40,7 +43,6 @@
   passModal.innerHTML='<div class="rpass-box"><div style="font-size:28px;margin-bottom:4px;">🔐</div><div style="font-size:15px;font-weight:bold;color:#ffd700;">غرفة محمية بكلمة سر</div><div id="rpass-room-title" style="font-size:11px;color:#bbb;margin-top:3px;">أدخل كلمة سر الغرفة للدخول</div><input type="password" id="rpass-input" class="rpass-inp" placeholder="••••••" onkeydown="if(event.key===\'Enter\') submitRoomPasswordGate()"><div id="rpass-err" style="color:#ff5252;font-size:11px;margin-bottom:8px;display:none;">❌ كلمة السر غير صحيحة!</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><button type="button" class="radmin-btn gold" style="padding:9px;" onclick="submitRoomPasswordGate()">✅ دخول</button><button type="button" class="radmin-btn danger" style="padding:9px;" onclick="cancelRoomPasswordGate()">إلغاء</button></div></div>';
   document.body.appendChild(passModal);
 
-  // Custom Keyboard-Safe Input Dialog for Room Admin
   const raPromptModal=document.createElement("div");raPromptModal.id="ra-prompt-modal";
   raPromptModal.innerHTML='<div class="rpass-box"><div id="ra-pm-title" style="font-size:15px;font-weight:bold;color:#ffd700;">...</div><div id="ra-pm-sub" style="font-size:11px;color:#bbb;margin-top:3px;"></div><input type="text" id="ra-pm-inp" class="rpass-inp" style="color:#fff;font-size:13px;" onkeydown="if(event.key===\'Enter\') submitRaCustomPrompt()"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><button type="button" class="radmin-btn gold" style="padding:9px;" onclick="submitRaCustomPrompt()">✅ اعتماد</button><button type="button" class="radmin-btn danger" style="padding:9px;" onclick="closeRaCustomPrompt()">إلغاء</button></div></div>';
   document.body.appendChild(raPromptModal);
@@ -305,37 +307,86 @@
 
   window.raUploadBgFromDevice=inp=>{if(!activeRoomId||!isCurrentUserOwner)return;const f=inp.files&&inp.files[0];if(!f)return;const rd=new FileReader();rd.onload=ev=>{const im=new Image();im.onload=async()=>{const c=document.createElement("canvas");c.width=480;c.height=800;c.getContext("2d").drawImage(im,0,0,480,800);const d=c.toDataURL("image/jpeg",0.65);await fbSet(`rooms/${activeRoomId}/bgUrl`,d);roomAdminData.bgUrl=d;applyRoomBackgroundVisuals();};im.src=ev.target.result;};rd.readAsDataURL(f);inp.value="";};
 
-  // Highlight Top #1 Trend Room in Lobby
-  let lastTrendHighlightTime=0;
-  async function highlightTopTrendRoomInLobby(){
+  // Cached Lobby Metadata (Trend #1 + Agency Badge + Password Badge) - Zero Flicker
+  let cachedRoomsMetaMap={},cachedTopTrendRoom=null,lastTrendFetchTs=0;
+
+  function applyCachedLobbyBadgesDom(){
     const lobbyList=document.getElementById("rooms-list");
-    if(!lobbyList||Date.now()-lastTrendHighlightTime<5000)return;
-    lastTrendHighlightTime=Date.now();
+    if(!lobbyList)return;
+    const cards=lobbyList.querySelectorAll(".room-card, [onclick*='enterRoom']");
+    let topCardNode=null;
+
+    cards.forEach(card=>{
+      const oc=card.getAttribute("onclick")||"";
+      let matchedId="",matchedMeta=null;
+      for(const[rId,meta]of Object.entries(cachedRoomsMetaMap)){
+        if(oc.includes("'"+rId+"'")||oc.includes('"'+rId+'"')||(meta.name&&card.innerText.includes(meta.name))){
+          matchedId=rId;matchedMeta=meta;break;
+        }
+      }
+      if(!matchedMeta)return;
+
+      const isTop1=cachedTopTrendRoom&&cachedTopTrendRoom.id===matchedId&&cachedTopTrendRoom.pts>0;
+      const isAgency=matchedMeta.isAgency===true;
+      const isLocked=!!(matchedMeta.password&&String(matchedMeta.password).trim().length>0);
+
+      if(isTop1){
+        card.classList.add("trend-top1-room-card");
+        topCardNode=card;
+      }
+
+      if(isTop1||isAgency||isLocked){
+        let bar=card.querySelector(".dola-room-badges-bar");
+        if(!bar){
+          bar=document.createElement("div");
+          bar.className="dola-room-badges-bar";
+          card.insertBefore(bar,card.firstChild);
+        }
+        let html="";
+        if(isTop1)html+=`<span class="trend-top1-badge">🔥 ترند #1 (${cachedTopTrendRoom.pts.toLocaleString()} 🪙)</span>`;
+        if(isAgency)html+=`<span class="agency-room-badge">👑 وكالة معتمدة</span>`;
+        if(isLocked)html+=`<span class="locked-room-badge">🔐 محمية</span>`;
+        if(bar.innerHTML!==html)bar.innerHTML=html;
+      }
+    });
+
+    if(topCardNode&&lobbyList.firstChild!==topCardNode){
+      lobbyList.insertBefore(topCardNode,lobbyList.firstChild);
+    }
+  }
+
+  async function refreshLobbyRoomsMetaCache(){
+    if(Date.now()-lastTrendFetchTs<7000){applyCachedLobbyBadgesDom();return;}
+    lastTrendFetchTs=Date.now();
     try{
       const[dirR,allR]=await Promise.all([fbGet("rooms_directory").catch(()=>null),fbGet("rooms").catch(()=>null)]);
       const merged={};
       new Set([...Object.keys(dirR||{}),...Object.keys(allR||{})]).forEach(k=>{merged[k]=Object.assign({},(dirR&&dirR[k])||{},(allR&&allR[k])||{});});
+      cachedRoomsMetaMap=merged;
       let topRoom=null,maxPts=0;
       for(const[id,r]of Object.entries(merged)){
         const pts=Number(r.weeklyPoints||r.totalPoints||0);
         if(pts>maxPts){maxPts=pts;topRoom={id,name:r.name||id,pts};}
       }
-      if(!topRoom||maxPts<=0)return;
-      const cards=lobbyList.querySelectorAll(".room-card, [onclick*='enterRoom']");
-      cards.forEach(card=>{
-        const oc=card.getAttribute("onclick")||"";
-        if(oc.includes("'"+topRoom.id+"'")||oc.includes('"'+topRoom.id+'"')||card.innerText.includes(topRoom.name)){
-          card.classList.add("trend-top1-room-card");
-          if(!card.querySelector(".trend-top1-badge")){
-            const badge=document.createElement("div");
-            badge.className="trend-top1-badge";
-            badge.innerHTML=`🔥 ترند #1 (${maxPts.toLocaleString()} 🪙)`;
-            card.insertBefore(badge,card.firstChild);
-          }
-          if(lobbyList.firstChild!==card)lobbyList.insertBefore(card,lobbyList.firstChild);
-        }
-      });
+      if(topRoom&&maxPts>0)cachedTopTrendRoom=topRoom;
+      applyCachedLobbyBadgesDom();
     }catch(e){}
+  }
+
+  const origLoadRoomsList=window.loadRoomsList;
+  if(typeof origLoadRoomsList==="function"){
+    window.loadRoomsList=async function(){
+      const res=await origLoadRoomsList.apply(this,arguments);
+      applyCachedLobbyBadgesDom();
+      refreshLobbyRoomsMetaCache();
+      return res;
+    };
+  }
+
+  const lobbyObsTarget=document.getElementById("rooms-list");
+  if(lobbyObsTarget){
+    const obs=new MutationObserver(()=>applyCachedLobbyBadgesDom());
+    obs.observe(lobbyObsTarget,{childList:true});
   }
 
   let lastSync=0;
@@ -346,7 +397,7 @@
         isCurrentUserOwner=false;isCurrentUserMod=false;
         roomAdminData={lockedSeats:{},mutedUsers:{},kickedUsers:{},mods:{},bgUrl:"",bgTheme:"default",password:"",roomName:"",ownerId:""};
         adminModal.classList.remove("open");applyRoomBackgroundVisuals();
-        highlightTopTrendRoomInLobby();
+        refreshLobbyRoomsMetaCache();
         return;
       }
       evaluatePermissions();applyRoomBackgroundVisuals();
